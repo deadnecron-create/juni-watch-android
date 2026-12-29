@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    name: Assemble debug APK
+    name: Assemble debug APK and run unit tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -38,3 +38,6 @@ jobs:
 
       - name: Build debug APK
         run: gradle :app:assembleDebug
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest
