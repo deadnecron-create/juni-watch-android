@@ -46,8 +46,10 @@ jobs:
           languages: java-kotlin
           build-mode: manual
 
+      # CodeQL must observe compiler invocations. A normal Gradle build can
+      # restore compiled Kotlin outputs from cache and leave the extractor empty.
       - name: Build for CodeQL
-        run: gradle :app:assembleDebug
+        run: gradle --no-daemon clean :app:assembleDebug --no-build-cache
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v3
