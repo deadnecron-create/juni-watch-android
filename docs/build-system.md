@@ -7,7 +7,7 @@
 - Built-in Kotlin support: enabled by AGP
 - Kotlin Compose compiler plugin: 2.5.0
 - Compose BOM: 2026.09.00
-- Android compileSdk / targetSdk: 37
+- Android compileSdk / targetSdk: 36 (API 37 package is not yet available in the configured SDK repository)
 - JDK: 17
 
 AGP 9.6 provides built-in Kotlin support. Do not apply `org.jetbrains.kotlin.android` alongside the Android plugin. The Compose compiler remains a separate Kotlin plugin and must use the same Kotlin version as the Kotlin compiler.
