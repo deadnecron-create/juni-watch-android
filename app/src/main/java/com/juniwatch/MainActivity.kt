@@ -5,55 +5,268 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Watch
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            JuniWatchApp()
+            MaterialTheme {
+                JuniWatchApp()
+            }
+        }
+    }
+}
+
+private enum class AppTab(val title: String) {
+    OVERVIEW("Обзор"),
+    SOURCES("Источники"),
+    SETTINGS("Настройки")
+}
+
+@Composable
+private fun JuniWatchApp() {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var sharingEnabled by remember { mutableStateOf(false) }
+    val tabs = AppTab.entries
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                tabs.forEachIndexed { index, tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = {
+                            Icon(
+                                imageVector = when (tab) {
+                                    AppTab.OVERVIEW -> Icons.Default.Home
+                                    AppTab.SOURCES -> Icons.Default.Watch
+                                    AppTab.SETTINGS -> Icons.Default.Settings
+                                },
+                                contentDescription = null
+                            )
+                        },
+                        label = { Text(tab.title) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            when (tabs[selectedTab]) {
+                AppTab.OVERVIEW -> OverviewScreen(sharingEnabled, { sharingEnabled = it })
+                AppTab.SOURCES -> SourcesScreen()
+                AppTab.SETTINGS -> SettingsScreen()
+            }
         }
     }
 }
 
 @Composable
-private fun JuniWatchApp() {
-    MaterialTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+private fun OverviewScreen(
+    sharingEnabled: Boolean,
+    onSharingChanged: (Boolean) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Column(modifier = Modifier.padding(top = 24.dp)) {
+                Text("Juni Watch", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = "Juni Watch",
-                    style = MaterialTheme.typography.headlineLarge
-                )
-                Text(
-                    text = "Твой день. Твой контекст. Под твоим контролем.",
-                    modifier = Modifier.padding(top = 12.dp),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Text(
-                    text = "Первый запуск — фундамент готовится.",
-                    modifier = Modifier.padding(top = 24.dp),
+                    "Твой день. Твой контекст. Под твоим контролем.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
+        }
+        item {
+            StatusCard(
+                title = "Часы не подключены",
+                description = "Подключи Wear OS-часы, чтобы передавать разрешённые данные на смартфон.",
+                icon = { Icon(Icons.Default.Watch, contentDescription = null) }
+            )
+        }
+        item {
+            Text("Сегодня", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("Сон", "Нет данных", "Данные появятся после подключения источника.")
+                MetricCard("Активность", "Нет данных", "Шаги и движение пока не подключены.")
+                MetricCard("Самочувствие", "Нет данных", "Здесь будет выбранный тобой контекст.")
+            }
+        }
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Передача контекста", modifier = Modifier.padding(start = 10.dp), fontWeight = FontWeight.SemiBold)
+                        }
+                        Switch(checked = sharingEnabled, onCheckedChange = onSharingChanged)
+                    }
+                    Text(
+                        if (sharingEnabled) "Передача включена в прототипе. Реальная отправка данных пока не реализована."
+                        else "Выключено по умолчанию. Никакие данные сейчас никуда не отправляются.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+@Composable
+private fun SourcesScreen() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text("Источники данных", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Подключай только те источники, которыми действительно хочешь делиться.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        item { SourceCard("Wear OS", "Часы и датчики", "Интеграция ещё не подключена.") }
+        item { SourceCard("Health Connect", "Данные здоровья и активности", "Интеграция ещё не подключена.") }
+        item { SourceCard("Смартфон", "Системные данные и разрешённые приложения", "Источники пока не настроены.") }
+    }
+}
+
+@Composable
+private fun SettingsScreen() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text("Настройки", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Приватность и управление Juni Watch.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+        item {
+            StatusCard(
+                title = "Приватность — по умолчанию",
+                description = "Сбор и отправка данных не включаются без явного действия пользователя.",
+                icon = { Icon(Icons.Default.Security, contentDescription = null) }
+            )
+        }
+        item {
+            MetricCard("Версия приложения", "0.1.0", "Ранний прототип. Функции интеграции ещё в разработке.")
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(title: String, description: String, icon: @Composable () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            icon()
+            Column(modifier = Modifier.padding(start = 12.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, description: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun SourceCard(title: String, subtitle: String, status: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
