@@ -89,10 +89,13 @@ class HealthDataProcessor(private val normalizer: HealthSampleNormalizer = Healt
         private val heartRates = mutableListOf<Double>()
 
         fun add(metric: HealthMetric, sample: HealthSample, value: Double, duration: Long) {
-            if (metric == HealthMetric.HEART_RATE) { heartRates += value; return }
-            totals[metric] = (totals[metric] ?: 0.0) + value
             sampleIds.getOrPut(metric) { linkedSetOf() } += sample.id
             sources.getOrPut(metric) { linkedSetOf() } += sample.source
+            if (metric == HealthMetric.HEART_RATE) {
+                heartRates += value
+                return
+            }
+            totals[metric] = (totals[metric] ?: 0.0) + value
             durations[metric] = (durations[metric] ?: 0L) + duration
         }
 
