@@ -291,13 +291,14 @@ private fun HourlyMetricTimeline(
                             }
                         }
                     }
+                    val axisLineColor = MaterialTheme.colorScheme.outlineVariant
                     androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
                         val y = 1.dp.toPx()
-                        drawLine(MaterialTheme.colorScheme.outlineVariant, androidx.compose.ui.geometry.Offset(0f, y),
+                        drawLine(axisLineColor, androidx.compose.ui.geometry.Offset(0f, y),
                             androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 1.dp.toPx())
                         for (tick in 0..4) {
                             val x = size.width * tick / 4f
-                            drawLine(MaterialTheme.colorScheme.outlineVariant,
+                            drawLine(axisLineColor,
                                 androidx.compose.ui.geometry.Offset(x, y),
                                 androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
                         }
@@ -319,8 +320,9 @@ private fun HourlyMetricTimeline(
             ) {
                 Text(formatAxisValue(axisMax), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val sideAxisLineColor = MaterialTheme.colorScheme.outlineVariant
                 androidx.compose.foundation.Canvas(modifier = Modifier.width(1.dp).weight(1f)) {
-                    drawLine(MaterialTheme.colorScheme.outlineVariant,
+                    drawLine(sideAxisLineColor,
                         androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
                         androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
                         strokeWidth = 1.dp.toPx())
