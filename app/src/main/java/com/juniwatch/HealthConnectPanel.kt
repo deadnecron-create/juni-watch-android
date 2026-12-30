@@ -314,21 +314,29 @@ private fun HourlyMetricTimeline(
                 }
             }
             Column(
-                modifier = Modifier.width(axisWidth).height(chartHeight + 18.dp),
-                horizontalAlignment = androidx.compose.ui.Alignment.End,
-                verticalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.width(axisWidth),
+                horizontalAlignment = androidx.compose.ui.Alignment.End
             ) {
-                Text(formatAxisValue(axisMax), style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val sideAxisLineColor = MaterialTheme.colorScheme.outlineVariant
-                androidx.compose.foundation.Canvas(modifier = Modifier.width(1.dp).weight(1f)) {
-                    drawLine(sideAxisLineColor,
-                        androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
-                        androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
-                        strokeWidth = 1.dp.toPx())
+                Box(modifier = Modifier.fillMaxWidth().height(chartHeight)) {
+                    val sideAxisLineColor = MaterialTheme.colorScheme.outlineVariant
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawLine(sideAxisLineColor,
+                            androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+                            androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
+                            strokeWidth = 1.dp.toPx())
+                    }
+                    Text(
+                        formatAxisValue(axisMax),
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text("0", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "0",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
