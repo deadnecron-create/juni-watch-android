@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -262,6 +264,11 @@ private fun SleepStateTimeline(
             Column(modifier = Modifier.width(contentWidth)) {
                 androidx.compose.foundation.Canvas(
                     modifier = Modifier.fillMaxWidth().height(44.dp)
+                        .pointerInput(zoom) {
+                            detectTapGestures { tap ->
+                                selectedHour = ((tap.x / size.width) * 24f).toInt().coerceIn(0, 23)
+                            }
+                        }
                 ) {
                     segments.forEach { segment ->
                         val start = java.time.Instant.ofEpochMilli(segment.startMillis)
