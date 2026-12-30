@@ -6,35 +6,38 @@ import java.time.ZoneId
 
 class StepHourlyAllocatorTest {
     private val utc = ZoneId.of("UTC")
+    private val dayStart = 1_735_732_800_000L
 
-    @Test fun splitsRecordAcrossHourBoundary() {
-        val start = 1_735_732_800_000L // 2025-01-01T00:00:00Z
-        val allocations = StepHourlyAllocator.allocate(120.0, start + 30 * 60_000L, start + 90 * 60_000L, utc)
-        assertEquals(2, allocations.size)
-        assertEquals(120.0, allocations.sumOf { it.steps }, 0.0001)
-        assertEquals(60.0, allocations[0].steps, 0.0001)
-        assertEquals(60.0, allocations[1].steps, 0.0001)
+    @Test fun splitsShortRecordAcrossHourBoundaryAndPreservesTotal() {
+        val result = StepHourlyAllocator.allocateRecords(
+            listOf(StepRecordInterval("a", 120.0, dayStart + 30 * 60_000L, dayStart + 90 * 60_000L)), utc
+        )
+        assertEquals(2, result.size)
+        assertEquals(120.0, result.sumOf { it.steps }, 0.0001)
+        assertEquals(60.0, result[0].steps, 0.0001)
+        assertEquals(60.0, result[1].steps, 0.0001)
     }
 
-    @Test fun keepsEntireRecordInItsHour() {
-        val start = 1_735_732_800_000L
-        val allocations = StepHourlyAllocator.allocate(87.0, start + 5 * 60_000L, start + 20 * 60_000L, utc)
-        assertEquals(1, allocations.size)
-        assertEquals(87.0, allocations.single().steps, 0.0001)
+    @Test fun omitsLongDailyRecordInsteadOfInventingNightActivity() {
+        val result = StepHourlyAllocator.allocateRecords(
+            listOf(StepRecordInterval("daily", 1446.0, dayStart, dayStart + 24 * 60 * 60_000L)), utc
+        )
+        assertEquals(0, result.size)
     }
 
-    @Test fun assignsPointRecordToContainingHour() {
-        val start = 1_735_732_800_000L + 17 * 60_000L
-        val allocations = StepHourlyAllocator.allocate(12.0, start, start, utc)
-        assertEquals(1, allocations.size)
-        assertEquals(12.0, allocations.single().steps, 0.0001)
+    @Test fun resolvesOverlappingShortRecordsOnlyOnce() {
+        val result = StepHourlyAllocator.allocateRecords(
+            listOf(
+                StepRecordInterval("a", 100.0, dayStart, dayStart + 30 * 60_000L),
+                StepRecordInterval("b", 200.0, dayStart + 15 * 60_000L, dayStart + 45 * 60_000L)
+            ), utc
+        )
+        // Stable ID "a" wins the overlap; non-overlapping tails remain.
+        assertEquals(150.0, result.sumOf { it.steps }, 0.0001)
     }
 
-    @Test fun preservesTotalAcrossSeveralHours() {
-        val start = 1_735_732_800_000L + 10 * 60_000L
-        val end = start + 3 * 60 * 60_000L + 20 * 60_000L
-        val allocations = StepHourlyAllocator.allocate(250.0, start, end, utc)
-        assertEquals(4, allocations.size)
-        assertEquals(250.0, allocations.sumOf { it.steps }, 0.0001)
+    @Test fun doesNotCreateZeroBucketsForMissingObservations() {
+        val result = StepHourlyAllocator.allocateRecords(emptyList(), utc)
+        assertEquals(0, result.size)
     }
 }
