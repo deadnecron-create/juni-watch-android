@@ -418,7 +418,7 @@ private fun SleepStageTimeline(segments: List<com.juniwatch.health.SleepStateSeg
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             Text(beforeLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = textColor)
             Text(sleepStartLabel, modifier = Modifier.weight(0.01f), style = MaterialTheme.typography.labelSmall, color = textColor)
-            Row(modifier = Modifier.weight(sleepHours.coerceAtLeast(1f)), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(modifier = Modifier.weight(sleepHours.toFloat().coerceAtLeast(1f)), horizontalArrangement = Arrangement.SpaceBetween) {
                 tickOffsets.forEach { offset ->
                     val instant = java.time.Instant.ofEpochMilli(rangeStart + (offset * 3_600_000).toLong())
                     Text(instant.atZone(zone).hour.toString(), style = MaterialTheme.typography.labelSmall, color = textColor)
