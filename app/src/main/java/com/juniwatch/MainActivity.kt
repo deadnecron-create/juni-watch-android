@@ -167,42 +167,44 @@ private fun HealthConnectFirstLaunchPermissionRequest() {
 @Composable
 private fun JuniBrandHeader(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.5.dp, Color(0xFF00102B), RoundedCornerShape(22.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_juni_watch_mark),
                 contentDescription = "Juni Watch",
-                modifier = Modifier.height(68.dp).weight(0.9f)
+                modifier = Modifier.height(76.dp).padding(end = 4.dp)
             )
             Text(
                 "UNI WATCH",
-                modifier = Modifier.weight(3.1f),
                 color = Color(0xFF00102B),
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Black,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.ExtraBold,
                 fontStyle = FontStyle.Italic,
                 maxLines = 1
             )
         }
         Text(
             "ТВОЙ ДЕНЬ. ТВОЙ КОНТЕКСТ. ПОД ТВОИМ КОНТРОЛЕМ.",
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 0.dp),
             color = Color(0xFF26364F),
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
-        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            androidx.compose.material3.HorizontalDivider(color = Color(0xFF244D7C), thickness = 1.dp)
-            androidx.compose.material3.HorizontalDivider(color = Color(0xFF244D7C), thickness = 1.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF9AA3AF), thickness = 1.dp)
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF9AA3AF), thickness = 1.dp)
         }
     }
 }
