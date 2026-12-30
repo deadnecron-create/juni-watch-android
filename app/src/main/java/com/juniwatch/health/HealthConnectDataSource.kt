@@ -30,10 +30,24 @@ class HealthConnectDataSource(
         val historyRange = TimeRangeFilter.between(startInstant, endInstant)
         val raw = mutableListOf<RawHealthSample>()
         val hourly = mutableMapOf<String, MutableMap<Long, MutableHour>>()
+        val sleepSegments = mutableMapOf<String, MutableList<SleepStateSegment>>()
 
         fun hour(date: String, instant: Instant): MutableHour {
             val key = instant.toEpochMilli()
             return hourly.getOrPut(date) { mutableMapOf() }.getOrPut(key) { MutableHour(key) }
+        }
+
+        fun recordSleepSegment(start: Instant, end: Instant, isAsleep: Boolean) {
+            var cursor = start
+            while (cursor.isBefore(end)) {
+                val date = cursor.atZone(zoneId).toLocalDate()
+                val nextMidnight = date.plusDays(1).atStartOfDay(zoneId).toInstant()
+                val segmentEnd = minOf(end, nextMidnight)
+                sleepSegments.getOrPut(date.toString()) { mutableListOf() } += SleepStateSegment(
+                    cursor.toEpochMilli(), segmentEnd.toEpochMilli(), isAsleep
+                )
+                cursor = segmentEnd
+            }
         }
 
         val canReadSteps = HealthPermission.getReadPermission(StepsRecord::class) in grantedPermissions
@@ -153,6 +167,19 @@ class HealthConnectDataSource(
                     }
                 }
 
+                // Preserve the actual chronological sleep/awake intervals for the visual timeline.
+                var stateCursor = sessionStart
+                mergedSleep.forEach { interval ->
+                    if (stateCursor.isBefore(interval.first)) {
+                        recordSleepSegment(stateCursor, interval.first, isAsleep = false)
+                    }
+                    recordSleepSegment(interval.first, interval.second, isAsleep = true)
+                    stateCursor = interval.second
+                }
+                if (stateCursor.isBefore(sessionEnd)) {
+                    recordSleepSegment(stateCursor, sessionEnd, isAsleep = false)
+                }
+
                 var cursor = sessionStart
                 while (cursor.isBefore(sessionEnd)) {
                     val local = cursor.atZone(zoneId)
@@ -208,7 +235,7 @@ class HealthConnectDataSource(
                     awakeMinutes = item.awakeMinutes
                 )
             }
-            timelines += DailyHealthTimeline(date.toString(), buckets)
+            timelines += DailyHealthTimeline(date.toString(), buckets, sleepSegments[date.toString()].orEmpty())
             date = date.plusDays(1)
         }
         return HealthConnectReadResult(report, timelines)
