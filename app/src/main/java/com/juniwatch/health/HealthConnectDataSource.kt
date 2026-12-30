@@ -77,6 +77,36 @@ class HealthConnectDataSource(
             }
         }
 
+        if (canReadSteps) {
+            var pageToken: String? = null
+            do {
+                val response = client.readRecords(
+                    ReadRecordsRequest(
+                        StepsRecord::class,
+                        timeRangeFilter = historyRange,
+                        pageSize = 1000,
+                        pageToken = pageToken
+                    )
+                )
+                response.records.forEach { record ->
+                    val start = maxOf(record.startTime, startInstant)
+                    val end = minOf(record.endTime, endInstant)
+                    if (end.isAfter(start) && record.count > 0L) {
+                        raw += RawHealthSample(
+                            "health-connect:steps:${record.metadata.id}",
+                            HealthMetric.STEPS,
+                            record.count.toDouble(),
+                            "count",
+                            start.toEpochMilli(),
+                            end.toEpochMilli(),
+                            HealthDataSource.HEALTH_CONNECT
+                        )
+                    }
+                }
+                pageToken = response.pageToken
+            } while (pageToken != null)
+        }
+
         if (HealthPermission.getReadPermission(SleepSessionRecord::class) in grantedPermissions) {
             val records = client.readRecords(
                 ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = historyRange, pageSize = 1000)
