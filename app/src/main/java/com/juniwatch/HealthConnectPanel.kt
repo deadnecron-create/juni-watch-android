@@ -220,72 +220,105 @@ private fun HourlyMetricTimeline(
     var selectedHour by remember(title) { mutableIntStateOf(-1) }
     var zoom by remember(title) { mutableStateOf(1f) }
     val amounts = (0..23).map { hour -> values[hour]?.let(value) }
-    val maximum = amounts.filterNotNull().maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+    val observedMax = amounts.filterNotNull().maxOrNull() ?: 0.0
+    val axisMax = if (observedMax <= 0.0) 10.0 else kotlin.math.ceil(observedMax / 10.0) * 10.0
+    val chartHeight = 116.dp
 
     Text(title, fontWeight = FontWeight.SemiBold)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val chartWidth = maxWidth * zoom
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pointerInput(zoom) {
-                    detectTransformGestures { _, _, zoomChange, _ ->
-                        zoom = (zoom * zoomChange).coerceIn(1f, 3f)
+        val axisWidth = 38.dp
+        val plotWidth = maxWidth - axisWidth
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, _, zoomChange, _ ->
+                            zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                        }
                     }
-                }
-                .horizontalScroll(rememberScrollState())
-        ) {
-            Row(
-                modifier = Modifier.width(chartWidth),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    .horizontalScroll(rememberScrollState())
             ) {
-                (0..23).forEach { hour ->
-                    val amount = amounts[hour]
-                    Column(
-                        modifier = Modifier.weight(1f).clickable {
-                            selectedHour = if (selectedHour == hour) -1 else hour
-                        },
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                Column(modifier = Modifier.width(plotWidth * zoom)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(chartHeight),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.Bottom
                     ) {
-                        if (selectedHour == hour) {
-                            Text(
-                                amount?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "Нет данных",
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1
-                            )
-                        } else {
-                            Text(" ", style = MaterialTheme.typography.labelSmall)
-                        }
-                        androidx.compose.foundation.layout.Box(
-                            modifier = Modifier.fillMaxWidth().height(58.dp),
-                            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
-                        ) {
-                            androidx.compose.foundation.layout.Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.72f)
-                                    .height(if (amount == null || amount <= 0.0) 2.dp
-                                        else (58.0 * amount / maximum).toFloat().coerceIn(3f, 58f).dp)
-                                    .background(
-                                        if (selectedHour == hour) MaterialTheme.colorScheme.primary
-                                        else if (amount != null && amount > 0.0) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                                        else MaterialTheme.colorScheme.surfaceVariant,
-                                        androidx.compose.foundation.shape.RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
+                        (0..23).forEach { hour ->
+                            val amount = amounts[hour]
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxWidth().clickable {
+                                    selectedHour = if (selectedHour == hour) -1 else hour
+                                },
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                if (selectedHour == hour) {
+                                    Text(
+                                        amount?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
                                     )
-                            )
+                                }
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.72f)
+                                        .height(if (amount == null || amount <= 0.0) 2.dp
+                                            else (chartHeight.value * amount / axisMax).toFloat().coerceIn(2f, chartHeight.value).dp)
+                                        .background(
+                                            if (selectedHour == hour) MaterialTheme.colorScheme.primary
+                                            else if (amount != null && amount > 0.0) MaterialTheme.colorScheme.primary.copy(alpha = 0.68f)
+                                            else MaterialTheme.colorScheme.surfaceVariant,
+                                            androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                                        )
+                                )
+                            }
                         }
-                        Text(String.format(Locale.getDefault(), "%02d", hour), style = MaterialTheme.typography.labelSmall)
+                    }
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
+                        val y = 1.dp.toPx()
+                        drawLine(MaterialTheme.colorScheme.outlineVariant, androidx.compose.ui.geometry.Offset(0f, y),
+                            androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                        for (tick in 0..4) {
+                            val x = size.width * tick / 4f
+                            drawLine(MaterialTheme.colorScheme.outlineVariant,
+                                androidx.compose.ui.geometry.Offset(x, y),
+                                androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf("0", "6", "12", "18").forEach {
+                            Text(it, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("(ч)", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+            Column(
+                modifier = Modifier.width(axisWidth).height(chartHeight + 18.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.End,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(formatAxisValue(axisMax), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.foundation.Canvas(modifier = Modifier.width(1.dp).weight(1f)) {
+                    drawLine(MaterialTheme.colorScheme.outlineVariant,
+                        androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+                        androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
+                        strokeWidth = 1.dp.toPx())
+                }
+                Text("0", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
-    Text(
-        "Нажми на час, чтобы увидеть значение. Раздвинь двумя пальцами для увеличения шкалы.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }
+
+private fun formatAxisValue(value: Double): String =
+    String.format(Locale.getDefault(), "%.0f", value)
 
 @Composable
 private fun MetricLine(title: String, value: String) {
