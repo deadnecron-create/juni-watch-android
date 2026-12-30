@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -128,7 +128,7 @@ internal fun HealthConnectPanel() {
                 HourlyMetricTimeline("Расстояние · метры за час (м)", byHour) { it.distanceMeters }
                 HourlyMetricTimeline("Активные калории · за час (ккал)", byHour) { it.activeEnergyKcal }
                 HourlyMetricTimeline("Пульс · среднее за час (уд/мин)", byHour) { it.averageHeartRateBpm }
-                SleepStateTimeline(byHour)
+                SleepStateTimeline(byHour, timeline?.sleepSegments.orEmpty())
                 MetricLine("Шаги", summary.steps.toLong().toString())
                 MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
                 MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
@@ -214,14 +214,25 @@ private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SleepStateTimeline(values: Map<Int, HourlyHealthBucket>) {
+private fun SleepStateTimeline(
+    values: Map<Int, HourlyHealthBucket>,
+    segments: List<com.juniwatch.health.SleepStateSegment>
+) {
     var selectedHour by remember { mutableIntStateOf(-1) }
     var zoom by remember { mutableStateOf(1f) }
+    val transformState = rememberTransformableState { zoomChange, _, _ ->
+        zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+    }
     val sleep = (0..23).map { values[it]?.sleepMinutes }
     val awake = (0..23).map { values[it]?.awakeMinutes }
-    val observed = (0..23).any { sleep[it] != null || awake[it] != null }
+    val observed = segments.isNotEmpty() || (0..23).any { sleep[it] != null || awake[it] != null }
 
-    Text("Сон · сон и бодрствование", fontWeight = FontWeight.SemiBold)
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text("Сон · сон и бодрствование", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+        if (zoom > 1.01f) {
+            OutlinedButton(onClick = { zoom = 1f }) { Text("1×") }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             if (selectedHour in 0..23 && (sleep[selectedHour] != null || awake[selectedHour] != null)) {
@@ -233,93 +244,66 @@ private fun SleepStateTimeline(values: Map<Int, HourlyHealthBucket>) {
         )
         Text(
             if (selectedHour in 0..23) "%02d:00–%02d:00".format(selectedHour, (selectedHour + 1) % 24)
-            else if (observed) "Состояние внутри зарегистрированных сессий сна"
+            else if (observed) "Состояние по фактическим временным интервалам"
             else "Нет данных о сессиях сна",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val axisWidth = 38.dp
-        val plotWidth = maxWidth - axisWidth
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
-            Box(
-                modifier = Modifier.weight(1f)
-                    .pointerInput(Unit) {
-                        detectTransformGestures(panZoomLock = false) { _, _, zoomChange, _ ->
-                            zoom = (zoom * zoomChange).coerceIn(1f, 4f)
-                        }
-                    }
-                    .horizontalScroll(rememberScrollState())
+        val plotWidth = maxWidth * zoom
+        val plotHeight = 44.dp
+        val axisColor = MaterialTheme.colorScheme.outlineVariant
+        val scrollState = rememberScrollState()
+        Column(modifier = Modifier.fillMaxWidth()) {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(plotHeight)
+                    .transformable(state = transformState)
+                    .horizontalScroll(scrollState)
             ) {
-                Column(modifier = Modifier.width(plotWidth * zoom)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(26.dp),
-                        horizontalArrangement = Arrangement.spacedBy(1.dp)
-                    ) {
-                        (0..23).forEach { hour ->
-                            val s = sleep[hour]
-                            val a = awake[hour]
-                            val hasData = s != null || a != null
-                            Column(
-                                modifier = Modifier.weight(1f).fillMaxWidth().clickable {
-                                    selectedHour = if (selectedHour == hour) -1 else hour
-                                },
-                                verticalArrangement = Arrangement.Bottom
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().height(24.dp)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant,
-                                            androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
-                                ) {
-                                    val total = (s ?: 0.0) + (a ?: 0.0)
-                                    val sleepFraction = if (total > 0.0) (s ?: 0.0) / total else 0.0
-                                    if (hasData && sleepFraction > 0.0) {
-                                        Box(modifier = Modifier.weight(sleepFraction.toFloat()).fillMaxWidth()
-                                            .background(if (selectedHour == hour) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)))
-                                    }
-                                    if (hasData && sleepFraction < 1.0) {
-                                        Box(modifier = Modifier.weight((1.0 - sleepFraction).toFloat()).fillMaxWidth()
-                                            .background(androidx.compose.ui.graphics.Color(0xFFE89A45)))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    val tickEveryHours = when {
-                        zoom >= 3.5f -> 1
-                        zoom >= 2.5f -> 2
-                        zoom >= 1.5f -> 3
-                        else -> 6
-                    }
-                    val ticks = (0..23).filter { it % tickEveryHours == 0 }
-                    val axisColor = MaterialTheme.colorScheme.outlineVariant
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
-                        val y = 1.dp.toPx()
-                        drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f, y),
-                            androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
-                        ticks.forEach { hour ->
-                            val x = size.width * hour / 24f
-                            drawLine(axisColor, androidx.compose.ui.geometry.Offset(x, y),
-                                androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), 1.dp.toPx())
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        ticks.forEach { hour ->
-                            Text(hour.toString(), style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text("(ч)", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                val dayMillis = 24.0 * 60.0 * 60.0 * 1000.0
+                val localDate = segments.firstOrNull()?.let {
+                    java.time.Instant.ofEpochMilli(it.startMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                }
+                val width = size.width * zoom
+                drawRoundRect(
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    size = androidx.compose.ui.geometry.Size(width, size.height)
+                )
+                segments.forEach { segment ->
+                    val start = java.time.Instant.ofEpochMilli(segment.startMillis)
+                        .atZone(java.time.ZoneId.systemDefault())
+                    val end = java.time.Instant.ofEpochMilli(segment.endMillis)
+                        .atZone(java.time.ZoneId.systemDefault())
+                    val startFraction = (start.hour * 60.0 + start.minute + start.second / 60.0) / 1440.0
+                    val endFraction = (end.hour * 60.0 + end.minute + end.second / 60.0) / 1440.0
+                    val left = (startFraction * width).toFloat()
+                    val right = (endFraction * width).toFloat().coerceAtLeast(left + 1f)
+                    drawRoundRect(
+                        color = if (segment.isAsleep) MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+                            else androidx.compose.ui.graphics.Color(0xFFE89A45),
+                        topLeft = androidx.compose.ui.geometry.Offset(left, 2.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), size.height - 4.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                    )
                 }
             }
-            Box(Modifier.width(axisWidth).height(44.dp)) {
-                val axisColor = MaterialTheme.colorScheme.outlineVariant
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                    drawLine(axisColor, androidx.compose.ui.geometry.Offset(1.dp.toPx(), 0f),
-                        androidx.compose.ui.geometry.Offset(1.dp.toPx(), size.height), 1.dp.toPx())
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+                val y = 1.dp.toPx()
+                drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f, y),
+                    androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
+                listOf(0, 6, 12, 18).forEach { hour ->
+                    val x = size.width * hour / 24f
+                    drawLine(axisColor, androidx.compose.ui.geometry.Offset(x, y),
+                        androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), 1.dp.toPx())
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("0", "6", "12", "18", "(ч)").forEach { label ->
+                    Text(label, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -334,12 +318,20 @@ private fun HourlyMetricTimeline(
 ) {
     var selectedHour by remember(title) { mutableIntStateOf(-1) }
     var zoom by remember(title) { mutableStateOf(1f) }
+    val transformState = rememberTransformableState { zoomChange, _, _ ->
+        zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+    }
     val amounts = (0..23).map { hour -> values[hour]?.let(value) }
     val observedMax = amounts.filterNotNull().maxOrNull() ?: 0.0
     val axisMax = if (observedMax <= 0.0) 10.0 else kotlin.math.ceil(observedMax / 10.0) * 10.0
     val chartHeight = 58.dp
 
-    Text(title, fontWeight = FontWeight.SemiBold)
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+        if (zoom > 1.01f) {
+            OutlinedButton(onClick = { zoom = 1f }) { Text("1×") }
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -368,12 +360,7 @@ private fun HourlyMetricTimeline(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .pointerInput(Unit) {
-                        detectTransformGestures(panZoomLock = false) { _, _, zoomChange, _ ->
-                            // Pinch distance controls horizontal chart zoom regardless of gesture direction.
-                            zoom = (zoom * zoomChange).coerceIn(1f, 4f)
-                        }
-                    }
+                    .transformable(state = transformState)
                     .horizontalScroll(rememberScrollState())
             ) {
                 Column(modifier = Modifier.width(plotWidth * zoom)) {
