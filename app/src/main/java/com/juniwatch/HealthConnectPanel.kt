@@ -293,20 +293,27 @@ private fun HourlyMetricTimeline(
                         }
                     }
                     val axisLineColor = MaterialTheme.colorScheme.outlineVariant
+                    val tickEveryHours = when {
+                        zoom >= 3.5f -> 1
+                        zoom >= 2.5f -> 2
+                        zoom >= 1.5f -> 3
+                        else -> 6
+                    }
+                    val tickHours = (0..23).filter { it % tickEveryHours == 0 }
                     androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxWidth().height(18.dp)) {
                         val y = 1.dp.toPx()
                         drawLine(axisLineColor, androidx.compose.ui.geometry.Offset(0f, y),
                             androidx.compose.ui.geometry.Offset(size.width, y), strokeWidth = 1.dp.toPx())
-                        for (tick in 0..4) {
-                            val x = size.width * tick / 4f
+                        tickHours.forEach { hour ->
+                            val x = size.width * hour / 24f
                             drawLine(axisLineColor,
                                 androidx.compose.ui.geometry.Offset(x, y),
                                 androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf("0", "6", "12", "18").forEach {
-                            Text(it, style = MaterialTheme.typography.labelSmall,
+                        tickHours.forEach { hour ->
+                            Text(hour.toString(), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text("(ч)", style = MaterialTheme.typography.labelSmall,
