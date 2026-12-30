@@ -127,7 +127,7 @@ internal fun HealthConnectPanel() {
                 HourlyMetricTimeline("Расстояние · метры за час (м)", byHour) { it.distanceMeters }
                 HourlyMetricTimeline("Активные калории · за час (ккал)", byHour) { it.activeEnergyKcal }
                 HourlyMetricTimeline("Пульс · среднее за час (уд/мин)", byHour) { it.averageHeartRateBpm }
-                HourlyMetricTimeline("Сон · минут сна за час (мин)", byHour) { it.sleepMinutes }
+                SleepStateTimeline(byHour)
                 MetricLine("Шаги", summary.steps.toLong().toString())
                 MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
                 MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
@@ -208,6 +208,119 @@ private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
             Text("Сон · ${formatSleep(summary.sleepMinutes)}")
             Text("Пульс · " + (summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "нет данных"))
             Text("Открыть день →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun SleepStateTimeline(values: Map<Int, HourlyHealthBucket>) {
+    var selectedHour by remember { mutableIntStateOf(-1) }
+    var zoom by remember { mutableStateOf(1f) }
+    val sleep = (0..23).map { values[it]?.sleepMinutes }
+    val awake = (0..23).map { values[it]?.awakeMinutes }
+    val observed = (0..23).any { sleep[it] != null || awake[it] != null }
+
+    Text("Сон · сон и бодрствование", fontWeight = FontWeight.SemiBold)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            if (selectedHour in 0..23 && (sleep[selectedHour] != null || awake[selectedHour] != null)) {
+                "Сон ${sleep[selectedHour]?.let { "%.0f".format(Locale.getDefault(), it) } ?: "—"} мин · " +
+                    "Бодрствование ${awake[selectedHour]?.let { "%.0f".format(Locale.getDefault(), it) } ?: "—"} мин"
+            } else if (selectedHour in 0..23) "Нет данных" else "Выбери час",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            if (selectedHour in 0..23) "%02d:00–%02d:00".format(selectedHour, (selectedHour + 1) % 24)
+            else if (observed) "Состояние внутри зарегистрированных сессий сна"
+            else "Нет данных о сессиях сна",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val axisWidth = 38.dp
+        val plotWidth = maxWidth - axisWidth
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+            Box(
+                modifier = Modifier.weight(1f)
+                    .pointerInput(Unit) {
+                        detectTransformGestures(panZoomLock = false) { _, _, zoomChange, _ ->
+                            zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+                        }
+                    }
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                Column(modifier = Modifier.width(plotWidth * zoom)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(26.dp),
+                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        (0..23).forEach { hour ->
+                            val s = sleep[hour]
+                            val a = awake[hour]
+                            val hasData = s != null || a != null
+                            Column(
+                                modifier = Modifier.weight(1f).fillMaxWidth().clickable {
+                                    selectedHour = if (selectedHour == hour) -1 else hour
+                                },
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(24.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant,
+                                            androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                                ) {
+                                    val total = (s ?: 0.0) + (a ?: 0.0)
+                                    val sleepFraction = if (total > 0.0) (s ?: 0.0) / total else 0.0
+                                    if (hasData && sleepFraction > 0.0) {
+                                        Box(modifier = Modifier.weight(sleepFraction.toFloat()).fillMaxWidth()
+                                            .background(if (selectedHour == hour) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)))
+                                    }
+                                    if (hasData && sleepFraction < 1.0) {
+                                        Box(modifier = Modifier.weight((1.0 - sleepFraction).toFloat()).fillMaxWidth()
+                                            .background(androidx.compose.ui.graphics.Color(0xFFE89A45)))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val tickEveryHours = when {
+                        zoom >= 3.5f -> 1
+                        zoom >= 2.5f -> 2
+                        zoom >= 1.5f -> 3
+                        else -> 6
+                    }
+                    val ticks = (0..23).filter { it % tickEveryHours == 0 }
+                    val axisColor = MaterialTheme.colorScheme.outlineVariant
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+                        val y = 1.dp.toPx()
+                        drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f, y),
+                            androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
+                        ticks.forEach { hour ->
+                            val x = size.width * hour / 24f
+                            drawLine(axisColor, androidx.compose.ui.geometry.Offset(x, y),
+                                androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), 1.dp.toPx())
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        ticks.forEach { hour ->
+                            Text(hour.toString(), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("(ч)", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Box(Modifier.width(axisWidth).height(44.dp)) {
+                val axisColor = MaterialTheme.colorScheme.outlineVariant
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    drawLine(axisColor, androidx.compose.ui.geometry.Offset(1.dp.toPx(), 0f),
+                        androidx.compose.ui.geometry.Offset(1.dp.toPx(), size.height), 1.dp.toPx())
+                }
+            }
         }
     }
 }
