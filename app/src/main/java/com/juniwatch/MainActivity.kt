@@ -3,8 +3,11 @@ package com.juniwatch
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +43,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +64,12 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.WHITE
+        window.navigationBarColor = android.graphics.Color.WHITE
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
         setContent {
             MaterialTheme {
                 JuniWatchApp()
@@ -152,6 +165,52 @@ private fun HealthConnectFirstLaunchPermissionRequest() {
 }
 
 @Composable
+private fun JuniBrandHeader(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_juni_watch_mark),
+                contentDescription = "Juni Watch",
+                modifier = Modifier.height(76.dp)
+            )
+            Text(
+                "UNI WATCH",
+                color = Color(0xFF00102B),
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                letterSpacing = (-1.1).sp,
+                maxLines = 1
+            )
+        }
+        Text(
+            "ТВОЙ ДЕНЬ. ТВОЙ КОНТЕКСТ. ПОД ТВОИМ КОНТРОЛЕМ.",
+            modifier = Modifier.fillMaxWidth().padding(top = 0.dp),
+            color = Color(0xFF26364F),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF9AA3AF), thickness = 1.dp)
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF9AA3AF), thickness = 1.dp)
+        }
+    }
+}
+
+@Composable
 private fun OverviewScreen(
     sharingEnabled: Boolean,
     onSharingChanged: (Boolean) -> Unit
@@ -163,15 +222,7 @@ private fun OverviewScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(top = 24.dp)) {
-                Text("Juni Watch", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Твой день. Твой контекст. Под твоим контролем.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
+            JuniBrandHeader(modifier = Modifier.padding(top = 16.dp))
         }
         item {
             StatusCard(
