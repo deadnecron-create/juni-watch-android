@@ -226,6 +226,27 @@ private fun HourlyMetricTimeline(
     val chartHeight = 116.dp
 
     Text(title, fontWeight = FontWeight.SemiBold)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                if (selectedHour in 0..23) {
+                    amounts[selectedHour]?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "Нет данных"
+                } else "Выбери час",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                if (selectedHour in 0..23) "%02d:00–%02d:00".format(selectedHour, (selectedHour + 1) % 24)
+                else "Значение и временной отрезок",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val axisWidth = 38.dp
         val plotWidth = maxWidth - axisWidth
@@ -255,13 +276,6 @@ private fun HourlyMetricTimeline(
                                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Bottom
                             ) {
-                                if (selectedHour == hour) {
-                                    Text(
-                                        amount?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                }
                                 androidx.compose.foundation.layout.Box(
                                     modifier = Modifier
                                         .fillMaxWidth(0.72f)
