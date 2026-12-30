@@ -313,27 +313,22 @@ private fun HourlyMetricTimeline(
                     }
                 }
             }
-            Column(
-                modifier = Modifier.width(axisWidth),
-                horizontalAlignment = androidx.compose.ui.Alignment.End
+            Box(
+                modifier = Modifier.width(axisWidth).height(chartHeight + 18.dp)
             ) {
-                Box(modifier = Modifier.fillMaxWidth().height(chartHeight)) {
-                    val sideAxisLineColor = MaterialTheme.colorScheme.outlineVariant
-                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawLine(sideAxisLineColor,
-                            androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
-                            androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
-                            strokeWidth = 1.dp.toPx())
-                    }
-                    Text(
-                        formatAxisValue(axisMax),
-                        modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                val sideAxisLineColor = MaterialTheme.colorScheme.outlineVariant
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val axisX = 1.dp.toPx()
+                    drawLine(
+                        sideAxisLineColor,
+                        androidx.compose.ui.geometry.Offset(axisX, 0f),
+                        androidx.compose.ui.geometry.Offset(axisX, chartHeight.toPx() + 1.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
                     )
                 }
                 Text(
-                    "0",
+                    formatAxisValue(axisMax),
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
