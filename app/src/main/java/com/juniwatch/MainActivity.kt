@@ -178,14 +178,15 @@ private fun JuniBrandHeader(modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(id = R.drawable.ic_juni_watch_mark),
                 contentDescription = "Juni Watch",
-                modifier = Modifier.height(76.dp).padding(end = 4.dp)
+                modifier = Modifier.height(72.dp)
             )
             Text(
                 "UNI WATCH",
                 color = Color(0xFF00102B),
-                fontSize = 30.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
+                letterSpacing = (-1.1).sp,
                 maxLines = 1
             )
         }
