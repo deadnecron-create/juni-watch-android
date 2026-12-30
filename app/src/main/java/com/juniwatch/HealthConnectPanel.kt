@@ -132,18 +132,6 @@ internal fun HealthConnectPanel() {
                 Text("Общая сводка по подключённым источникам. Сейчас чтение выполняется из Health Connect; только по нажатию, без фонового доступа и отправки на сервер.")
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
-                    if (!grantedPermissions.containsAll(requestedPermissions)) {
-                        Button(
-                            onClick = {
-                                try {
-                                    permissionLauncher.launch(requestedPermissions)
-                                } catch (error: Exception) {
-                                    status = "Не удалось открыть разрешения: " + (error.message ?: error.javaClass.simpleName)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Настроить доступ") }
-                    }
                     Button(
                         onClick = {
                             scope.launch {
