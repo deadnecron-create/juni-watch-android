@@ -385,7 +385,7 @@ private fun SleepStageTimeline(segments: List<com.juniwatch.health.SleepStateSeg
                 Text("☾", style = MaterialTheme.typography.headlineMedium, color = textColor)
             }
             androidx.compose.foundation.Canvas(
-                modifier = Modifier.weight(sleepHours.coerceAtLeast(1f)).height(112.dp)
+                modifier = Modifier.weight(sleepHours.toFloat().coerceAtLeast(1f)).height(112.dp)
             ) {
                 val laneHeight = size.height / 4f
                 stages.forEachIndexed { index, (stage, color) ->
