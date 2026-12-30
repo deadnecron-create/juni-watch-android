@@ -37,14 +37,14 @@ class HealthConnectDataSource(
             return hourly.getOrPut(date) { mutableMapOf() }.getOrPut(key) { MutableHour(key) }
         }
 
-        fun recordSleepSegment(start: Instant, end: Instant, isAsleep: Boolean) {
+        fun recordSleepSegment(start: Instant, end: Instant, stage: SleepStage) {
             var cursor = start
             while (cursor.isBefore(end)) {
                 val date = cursor.atZone(zoneId).toLocalDate()
                 val nextMidnight = date.plusDays(1).atStartOfDay(zoneId).toInstant()
                 val segmentEnd = minOf(end, nextMidnight)
                 sleepSegments.getOrPut(date.toString()) { mutableListOf() } += SleepStateSegment(
-                    cursor.toEpochMilli(), segmentEnd.toEpochMilli(), isAsleep
+                    cursor.toEpochMilli(), segmentEnd.toEpochMilli(), stage
                 )
                 cursor = segmentEnd
             }
@@ -122,82 +122,84 @@ class HealthConnectDataSource(
         }
 
         if (HealthPermission.getReadPermission(SleepSessionRecord::class) in grantedPermissions) {
-            val records = client.readRecords(
-                ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = historyRange, pageSize = 1000)
-            ).records
-            records.forEach { record ->
-                val sessionStart = maxOf(record.startTime, startInstant)
-                val sessionEnd = minOf(record.endTime, endInstant)
-                if (!sessionEnd.isAfter(sessionStart)) return@forEach
+            var pageToken: String? = null
+            do {
+                val response = client.readRecords(
+                    ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = historyRange, pageSize = 1000, pageToken = pageToken)
+                )
+                response.records.forEach { record ->
+                    val sessionStart = maxOf(record.startTime, startInstant)
+                    val sessionEnd = minOf(record.endTime, endInstant)
+                    if (!sessionEnd.isAfter(sessionStart)) return@forEach
 
-                val hasStages = record.stages.isNotEmpty()
-                val sleepIntervals = if (!hasStages) {
-                    listOf(sessionStart to sessionEnd)
-                } else {
-                    record.stages.filter {
-                        it.stage == SleepSessionRecord.STAGE_TYPE_SLEEPING ||
-                            it.stage == SleepSessionRecord.STAGE_TYPE_LIGHT ||
-                            it.stage == SleepSessionRecord.STAGE_TYPE_DEEP ||
-                            it.stage == SleepSessionRecord.STAGE_TYPE_REM
-                    }.mapNotNull {
-                        val from = maxOf(it.startTime, sessionStart)
-                        val until = minOf(it.endTime, sessionEnd)
-                        if (until.isAfter(from)) from to until else null
+                    val stageSegments = record.stages.mapNotNull { stageRecord ->
+                        val from = maxOf(stageRecord.startTime, sessionStart)
+                        val until = minOf(stageRecord.endTime, sessionEnd)
+                        if (!until.isAfter(from)) return@mapNotNull null
+                        val stage = when (stageRecord.stage) {
+                            SleepSessionRecord.STAGE_TYPE_AWAKE -> SleepStage.AWAKE
+                            SleepSessionRecord.STAGE_TYPE_LIGHT -> SleepStage.LIGHT
+                            SleepSessionRecord.STAGE_TYPE_REM -> SleepStage.REM
+                            SleepSessionRecord.STAGE_TYPE_DEEP -> SleepStage.DEEP
+                            SleepSessionRecord.STAGE_TYPE_SLEEPING -> SleepStage.UNSPECIFIED
+                            else -> null
+                        } ?: return@mapNotNull null
+                        Triple(from, until, stage)
                     }.sortedBy { it.first }
-                }
 
-                sleepIntervals.forEachIndexed { index, interval ->
-                    raw += RawHealthSample(
-                        "health-connect:sleep:${record.metadata.id}:$index",
-                        HealthMetric.SLEEP_DURATION,
-                        ChronoUnit.MILLIS.between(interval.first, interval.second) / 60_000.0,
-                        "min", interval.first.toEpochMilli(), interval.second.toEpochMilli(),
-                        HealthDataSource.HEALTH_CONNECT
-                    )
-                }
-
-                // Merge overlapping sleep-stage intervals so one instant is never counted twice.
-                val mergedSleep = mutableListOf<Pair<Instant, Instant>>()
-                sleepIntervals.forEach { interval ->
-                    val last = mergedSleep.lastOrNull()
-                    if (last != null && !interval.first.isAfter(last.second)) {
-                        mergedSleep[mergedSleep.lastIndex] = last.first to maxOf(last.second, interval.second)
+                    if (stageSegments.isEmpty() && record.stages.isEmpty()) {
+                        // A session without stage detail is represented as unspecified sleep,
+                        // never guessed into light/deep/REM.
+                        recordSleepSegment(sessionStart, sessionEnd, SleepStage.UNSPECIFIED)
+                        raw += RawHealthSample(
+                            "health-connect:sleep:${record.metadata.id}:session",
+                            HealthMetric.SLEEP_DURATION,
+                            ChronoUnit.MILLIS.between(sessionStart, sessionEnd) / 60_000.0,
+                            "min", sessionStart.toEpochMilli(), sessionEnd.toEpochMilli(),
+                            HealthDataSource.HEALTH_CONNECT
+                        )
                     } else {
-                        mergedSleep += interval
+                        stageSegments.forEachIndexed { index, item ->
+                            recordSleepSegment(item.first, item.second, item.third)
+                            if (item.third != SleepStage.AWAKE) {
+                                raw += RawHealthSample(
+                                    "health-connect:sleep:${record.metadata.id}:$index",
+                                    HealthMetric.SLEEP_DURATION,
+                                    ChronoUnit.MILLIS.between(item.first, item.second) / 60_000.0,
+                                    "min", item.first.toEpochMilli(), item.second.toEpochMilli(),
+                                    HealthDataSource.HEALTH_CONNECT
+                                )
+                            }
+                        }
+                    }
+
+                    var cursor = sessionStart
+                    while (cursor.isBefore(sessionEnd)) {
+                        val local = cursor.atZone(zoneId)
+                        val hourStart = local.truncatedTo(ChronoUnit.HOURS)
+                        val nextHour = hourStart.plusHours(1).toInstant()
+                        val segmentEnd = minOf(nextHour, sessionEnd)
+                        val minuteWindow = ChronoUnit.MILLIS.between(cursor, segmentEnd)
+                        val asleepMillis = stageSegments.filter { it.third != SleepStage.AWAKE }
+                            .sumOf { item ->
+                                val overlapStart = maxOf(cursor, item.first)
+                                val overlapEnd = minOf(segmentEnd, item.second)
+                                if (overlapEnd.isAfter(overlapStart)) ChronoUnit.MILLIS.between(overlapStart, overlapEnd) else 0L
+                            }.coerceIn(0L, minuteWindow)
+                        val awakeMillis = stageSegments.filter { it.third == SleepStage.AWAKE }
+                            .sumOf { item ->
+                                val overlapStart = maxOf(cursor, item.first)
+                                val overlapEnd = minOf(segmentEnd, item.second)
+                                if (overlapEnd.isAfter(overlapStart)) ChronoUnit.MILLIS.between(overlapStart, overlapEnd) else 0L
+                            }.coerceIn(0L, minuteWindow)
+                        val target = hour(local.toLocalDate().toString(), hourStart.toInstant())
+                        if (asleepMillis > 0) target.sleepMinutes = (target.sleepMinutes ?: 0.0) + asleepMillis / 60_000.0
+                        if (awakeMillis > 0) target.awakeMinutes = (target.awakeMinutes ?: 0.0) + awakeMillis / 60_000.0
+                        cursor = segmentEnd
                     }
                 }
-
-                // Preserve the actual chronological sleep/awake intervals for the visual timeline.
-                var stateCursor = sessionStart
-                mergedSleep.forEach { interval ->
-                    if (stateCursor.isBefore(interval.first)) {
-                        recordSleepSegment(stateCursor, interval.first, isAsleep = false)
-                    }
-                    recordSleepSegment(interval.first, interval.second, isAsleep = true)
-                    stateCursor = interval.second
-                }
-                if (stateCursor.isBefore(sessionEnd)) {
-                    recordSleepSegment(stateCursor, sessionEnd, isAsleep = false)
-                }
-
-                var cursor = sessionStart
-                while (cursor.isBefore(sessionEnd)) {
-                    val local = cursor.atZone(zoneId)
-                    val hourStart = local.truncatedTo(ChronoUnit.HOURS)
-                    val nextHour = hourStart.plusHours(1).toInstant()
-                    val segmentEnd = minOf(nextHour, sessionEnd)
-                    val segmentMillis = ChronoUnit.MILLIS.between(cursor, segmentEnd)
-                    val asleepMillis = mergedSleep.sumOf { interval ->
-                        val overlapStart = maxOf(cursor, interval.first)
-                        val overlapEnd = minOf(segmentEnd, interval.second)
-                        if (overlapEnd.isAfter(overlapStart)) ChronoUnit.MILLIS.between(overlapStart, overlapEnd) else 0L
-                    }.coerceIn(0L, segmentMillis)
-                    val target = hour(local.toLocalDate().toString(), hourStart.toInstant())
-                    target.sleepMinutes = (target.sleepMinutes ?: 0.0) + asleepMillis / 60_000.0
-                    target.awakeMinutes = (target.awakeMinutes ?: 0.0) + (segmentMillis - asleepMillis) / 60_000.0
-                    cursor = segmentEnd
-                }
-            }
+                pageToken = response.pageToken
+            } while (pageToken != null)
         }
 
         if (HealthPermission.getReadPermission(HeartRateRecord::class) in grantedPermissions) {
