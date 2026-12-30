@@ -178,6 +178,7 @@ private fun OverviewScreen(
                 icon = { Icon(Icons.Default.Watch, contentDescription = null) }
             )
         }
+        item { HealthConnectPanel() }
         item {
             Text("Сегодня", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -232,8 +233,67 @@ private fun SourcesScreen() {
             )
         }
         item { SourceCard("Wear OS", "Часы и датчики", "Интеграция ещё не подключена.") }
-        item { HealthConnectPanel() }
+        item { HealthConnectSourceCard() }
         item { SourceCard("Смартфон", "Системные данные и разрешённые приложения", "Источники пока не настроены.") }
+    }
+}
+
+
+@Composable
+private fun HealthConnectSourceCard() {
+    val context = LocalContext.current
+    val client = remember {
+        if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE)
+            HealthConnectClient.getOrCreate(context) else null
+    }
+    val permissions = remember {
+        setOf(
+            HealthPermission.getReadPermission(StepsRecord::class),
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+            HealthPermission.getReadPermission(SleepSessionRecord::class),
+            HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+            HealthPermission.getReadPermission(DistanceRecord::class)
+        )
+    }
+    var granted by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val refreshScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun refresh() {
+        refreshScope.launch {
+            granted = try { client?.permissionController?.getGrantedPermissions().orEmpty() }
+            catch (_: Exception) { emptySet() }
+        }
+    }
+    val launcher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { refresh() }
+    LaunchedEffect(client) { refresh() }
+    androidx.compose.runtime.DisposableEffect(client) {
+        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    val available = client != null
+    val allowed = available && granted.intersect(permissions).isNotEmpty()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Health Connect", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (!available) "Не разрешено · источник недоступен"
+                else if (allowed) "Разрешено" else "Не разрешено",
+                color = if (allowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium)
+            Text("Доступ к чтению: ${granted.intersect(permissions).size} из ${permissions.size} типов данных.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (available && !granted.containsAll(permissions)) {
+                OutlinedButton(onClick = { launcher.launch(permissions) }) { Text("Настроить доступ") }
+            }
+        }
     }
 }
 
