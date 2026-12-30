@@ -112,36 +112,63 @@ class HealthConnectDataSource(
                 ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = historyRange, pageSize = 1000)
             ).records
             records.forEach { record ->
-                val intervals = if (record.stages.isEmpty()) {
-                    listOf(record.startTime to record.endTime)
+                val sessionStart = maxOf(record.startTime, startInstant)
+                val sessionEnd = minOf(record.endTime, endInstant)
+                if (!sessionEnd.isAfter(sessionStart)) return@forEach
+
+                val hasStages = record.stages.isNotEmpty()
+                val sleepIntervals = if (!hasStages) {
+                    listOf(sessionStart to sessionEnd)
                 } else {
                     record.stages.filter {
                         it.stage == SleepSessionRecord.STAGE_TYPE_SLEEPING ||
                             it.stage == SleepSessionRecord.STAGE_TYPE_LIGHT ||
                             it.stage == SleepSessionRecord.STAGE_TYPE_DEEP ||
                             it.stage == SleepSessionRecord.STAGE_TYPE_REM
-                    }.map { it.startTime to it.endTime }
+                    }.mapNotNull {
+                        val from = maxOf(it.startTime, sessionStart)
+                        val until = minOf(it.endTime, sessionEnd)
+                        if (until.isAfter(from)) from to until else null
+                    }.sortedBy { it.first }
                 }
-                intervals.forEachIndexed { index, interval ->
-                    val from = maxOf(interval.first, startInstant)
-                    val until = minOf(interval.second, endInstant)
-                    if (until.isAfter(from)) {
-                        raw += RawHealthSample("health-connect:sleep:${record.metadata.id}:$index",
-                            HealthMetric.SLEEP_DURATION,
-                            ChronoUnit.MILLIS.between(from, until) / 60_000.0, "min",
-                            from.toEpochMilli(), until.toEpochMilli(), HealthDataSource.HEALTH_CONNECT)
-                        var cursor = from
-                        while (cursor.isBefore(until)) {
-                            val local = cursor.atZone(zoneId)
-                            val nextHour = local.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
-                                .plusHours(1).toInstant()
-                            val segmentEnd = minOf(nextHour, until)
-                            val minutes = ChronoUnit.MILLIS.between(cursor, segmentEnd) / 60_000.0
-                            val target = hour(local.toLocalDate().toString(), local.truncatedTo(java.time.temporal.ChronoUnit.HOURS).toInstant())
-                            target.sleepMinutes = (target.sleepMinutes ?: 0.0) + minutes
-                            cursor = segmentEnd
-                        }
+
+                sleepIntervals.forEachIndexed { index, interval ->
+                    raw += RawHealthSample(
+                        "health-connect:sleep:${record.metadata.id}:$index",
+                        HealthMetric.SLEEP_DURATION,
+                        ChronoUnit.MILLIS.between(interval.first, interval.second) / 60_000.0,
+                        "min", interval.first.toEpochMilli(), interval.second.toEpochMilli(),
+                        HealthDataSource.HEALTH_CONNECT
+                    )
+                }
+
+                // Merge overlapping sleep-stage intervals so one instant is never counted twice.
+                val mergedSleep = mutableListOf<Pair<Instant, Instant>>()
+                sleepIntervals.forEach { interval ->
+                    val last = mergedSleep.lastOrNull()
+                    if (last != null && !interval.first.isAfter(last.second)) {
+                        mergedSleep[mergedSleep.lastIndex] = last.first to maxOf(last.second, interval.second)
+                    } else {
+                        mergedSleep += interval
                     }
+                }
+
+                var cursor = sessionStart
+                while (cursor.isBefore(sessionEnd)) {
+                    val local = cursor.atZone(zoneId)
+                    val hourStart = local.truncatedTo(ChronoUnit.HOURS)
+                    val nextHour = hourStart.plusHours(1).toInstant()
+                    val segmentEnd = minOf(nextHour, sessionEnd)
+                    val segmentMillis = ChronoUnit.MILLIS.between(cursor, segmentEnd)
+                    val asleepMillis = mergedSleep.sumOf { interval ->
+                        val overlapStart = maxOf(cursor, interval.first)
+                        val overlapEnd = minOf(segmentEnd, interval.second)
+                        if (overlapEnd.isAfter(overlapStart)) ChronoUnit.MILLIS.between(overlapStart, overlapEnd) else 0L
+                    }.coerceIn(0L, segmentMillis)
+                    val target = hour(local.toLocalDate().toString(), hourStart.toInstant())
+                    target.sleepMinutes = (target.sleepMinutes ?: 0.0) + asleepMillis / 60_000.0
+                    target.awakeMinutes = (target.awakeMinutes ?: 0.0) + (segmentMillis - asleepMillis) / 60_000.0
+                    cursor = segmentEnd
                 }
             }
         }
@@ -177,7 +204,8 @@ class HealthConnectDataSource(
                     distanceMeters = item.distanceMeters,
                     activeEnergyKcal = item.activeEnergyKcal,
                     averageHeartRateBpm = if (item.heartRateCount > 0) item.heartRateTotal / item.heartRateCount else null,
-                    sleepMinutes = item.sleepMinutes
+                    sleepMinutes = item.sleepMinutes,
+                    awakeMinutes = item.awakeMinutes
                 )
             }
             timelines += DailyHealthTimeline(date.toString(), buckets)
@@ -193,6 +221,7 @@ class HealthConnectDataSource(
         var heartRateTotal: Double = 0.0
         var heartRateCount: Int = 0
         var sleepMinutes: Double? = null
+        var awakeMinutes: Double? = null
         val averageHeartRate: Double? get() = if (heartRateCount > 0) heartRateTotal / heartRateCount else null
     }
 }
