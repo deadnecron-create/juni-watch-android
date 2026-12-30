@@ -17,7 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,7 +38,6 @@ import java.util.Locale
 @Composable
 internal fun HealthConnectPanel() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val sdkStatus = remember { HealthConnectClient.getSdkStatus(context) }
     val client = remember(sdkStatus) {
         if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(context) else null
@@ -89,21 +87,12 @@ internal fun HealthConnectPanel() {
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
-                            scope.launch {
-                                try {
-                                    val current = client!!.permissionController.getGrantedPermissions()
-                                    grantedPermissions = current
-                                    val missing = requestedPermissions - current
-                                    if (missing.isEmpty()) {
-                                        status = "Все запрошенные разрешения уже выданы."
-                                    } else {
-                                        status = "Открываю окно разрешений Health Connect…"
-                                        permissionLauncher.launch(missing)
-                                    }
-                                } catch (error: Exception) {
-                                    status = "Не удалось открыть разрешения: " +
-                                        (error.message ?: error.javaClass.simpleName)
-                                }
+                            try {
+                                status = "Открываю окно разрешений Health Connect…"
+                                permissionLauncher.launch(requestedPermissions)
+                            } catch (error: Exception) {
+                                status = "Не удалось открыть разрешения: " +
+                                    (error.message ?: error.javaClass.simpleName)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
