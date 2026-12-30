@@ -11,7 +11,7 @@ class StepHourlyAllocatorTest {
         val start = 1_735_732_800_000L // 2025-01-01T00:00:00Z
         val allocations = StepHourlyAllocator.allocate(120.0, start + 30 * 60_000L, start + 90 * 60_000L, utc)
         assertEquals(2, allocations.size)
-        assertEquals(60.0, allocations.sumOf { it.steps }, 0.0001)
+        assertEquals(120.0, allocations.sumOf { it.steps }, 0.0001)
         assertEquals(60.0, allocations[0].steps, 0.0001)
         assertEquals(60.0, allocations[1].steps, 0.0001)
     }
