@@ -51,6 +51,7 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -242,6 +243,7 @@ private fun SourcesScreen() {
 @Composable
 private fun HealthConnectSourceCard() {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val client = remember {
         if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE)
             HealthConnectClient.getOrCreate(context) else null
@@ -267,16 +269,15 @@ private fun HealthConnectSourceCard() {
         contract = PermissionController.createRequestPermissionResultContract()
     ) { refresh() }
     LaunchedEffect(client) { refresh() }
-    androidx.compose.runtime.DisposableEffect(client) {
-        val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, client) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh()
         }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val available = client != null
-    val allowed = available && granted.intersect(permissions).isNotEmpty()
+    val allowed = available && granted.containsAll(permissions)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
