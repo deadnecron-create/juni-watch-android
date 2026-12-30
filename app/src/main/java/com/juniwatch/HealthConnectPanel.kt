@@ -341,9 +341,10 @@ private fun SleepStageTimeline(segments: List<com.juniwatch.health.SleepStateSeg
             lanes.forEach { (stage, labelColor) ->
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(labelColor.first, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.labelSmall)
+                    val axisColor = MaterialTheme.colorScheme.outlineVariant
                     androidx.compose.foundation.Canvas(Modifier.weight(1f).height(24.dp)) {
                         val y = size.height / 2f
-                        drawLine(MaterialTheme.colorScheme.outlineVariant, androidx.compose.ui.geometry.Offset(0f,y), androidx.compose.ui.geometry.Offset(size.width,y), 1.dp.toPx())
+                        drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f,y), androidx.compose.ui.geometry.Offset(size.width,y), 1.dp.toPx())
                         merged[stage].orEmpty().forEach { (a,b) ->
                             val left = ((a-rangeStart)/range).toFloat()*size.width
                             val right = ((b-rangeStart)/range).toFloat()*size.width
