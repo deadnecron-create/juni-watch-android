@@ -55,9 +55,23 @@ class HealthConnectDataSource(
         if (HealthPermission.getReadPermission(SleepSessionRecord::class) in grantedPermissions) {
             val records = client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, timeRangeFilter = historyRange, pageSize = 1000)).records
             records.forEach { record ->
-                val minutes = ChronoUnit.MILLIS.between(record.startTime, record.endTime) / 60_000.0
-                if (minutes > 0.0) raw += RawHealthSample("health-connect:sleep:" + record.metadata.id,
-                    HealthMetric.SLEEP_DURATION, minutes, "min", record.startTime.toEpochMilli(), record.endTime.toEpochMilli(), HealthDataSource.HEALTH_CONNECT)
+                val sleepStages = record.stages.filter {
+                    it.stage == SleepSessionRecord.STAGE_TYPE_SLEEPING ||
+                        it.stage == SleepSessionRecord.STAGE_TYPE_LIGHT ||
+                        it.stage == SleepSessionRecord.STAGE_TYPE_DEEP ||
+                        it.stage == SleepSessionRecord.STAGE_TYPE_REM
+                }
+                if (record.stages.isEmpty()) {
+                    val minutes = ChronoUnit.MILLIS.between(record.startTime, record.endTime) / 60_000.0
+                    if (minutes > 0.0) raw += RawHealthSample("health-connect:sleep:" + record.metadata.id,
+                        HealthMetric.SLEEP_DURATION, minutes, "min", record.startTime.toEpochMilli(), record.endTime.toEpochMilli(), HealthDataSource.HEALTH_CONNECT)
+                } else {
+                    sleepStages.forEachIndexed { index, stage ->
+                        val minutes = ChronoUnit.MILLIS.between(stage.startTime, stage.endTime) / 60_000.0
+                        if (minutes > 0.0) raw += RawHealthSample("health-connect:sleep:" + record.metadata.id + ":" + index,
+                            HealthMetric.SLEEP_DURATION, minutes, "min", stage.startTime.toEpochMilli(), stage.endTime.toEpochMilli(), HealthDataSource.HEALTH_CONNECT)
+                    }
+                }
             }
         }
         if (HealthPermission.getReadPermission(HeartRateRecord::class) in grantedPermissions) {
