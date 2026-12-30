@@ -1,13 +1,20 @@
 package com.juniwatch
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -210,31 +217,73 @@ private fun HourlyMetricTimeline(
     values: Map<Int, HourlyHealthBucket>,
     value: (HourlyHealthBucket) -> Double?
 ) {
+    var selectedHour by remember(title) { mutableIntStateOf(-1) }
+    var zoom by remember(title) { mutableStateOf(1f) }
+    val amounts = (0..23).map { hour -> values[hour]?.let(value) }
+    val maximum = amounts.filterNotNull().maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+
     Text(title, fontWeight = FontWeight.SemiBold)
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        (0..23).forEach { hour ->
-            val amount = values[hour]?.let(value)
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(amount?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—",
-                    style = MaterialTheme.typography.labelSmall)
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (amount != null && amount > 0.0)
-                            MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 12.dp)
-                    ) { Text(" ", style = MaterialTheme.typography.labelSmall) }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(zoom) {
+                    detectTransformGestures { _, _, zoomChange, _ ->
+                        zoom = (zoom * zoomChange).coerceIn(1f, 3f)
+                    }
                 }
-                Text(String.format(Locale.getDefault(), "%02d", hour), style = MaterialTheme.typography.labelSmall)
+                .horizontalScroll(rememberScrollState())
+        ) {
+            Row(
+                modifier = Modifier.width(maxWidth * zoom),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                (0..23).forEach { hour ->
+                    val amount = amounts[hour]
+                    Column(
+                        modifier = Modifier.weight(1f).clickable {
+                            selectedHour = if (selectedHour == hour) -1 else hour
+                        },
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (selectedHour == hour) {
+                            Text(
+                                amount?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "Нет данных",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
+                        } else {
+                            Text(" ", style = MaterialTheme.typography.labelSmall)
+                        }
+                        androidx.compose.foundation.layout.Box(
+                            modifier = Modifier.fillMaxWidth().height(58.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .height(if (amount == null || amount <= 0.0) 2.dp
+                                        else (58.0 * amount / maximum).toFloat().coerceIn(3f, 58f).dp)
+                                    .background(
+                                        if (selectedHour == hour) MaterialTheme.colorScheme.primary
+                                        else if (amount != null && amount > 0.0) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                        androidx.compose.foundation.shape.RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp)
+                                    )
+                            )
+                        }
+                        Text(String.format(Locale.getDefault(), "%02d", hour), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
             }
         }
     }
+    Text(
+        "Нажми на час, чтобы увидеть значение. Раздвинь двумя пальцами для увеличения шкалы.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
