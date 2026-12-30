@@ -186,7 +186,7 @@ private fun JuniBrandHeader(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ic_juni_watch),
+                painter = painterResource(id = R.drawable.ic_juni_watch_mark),
                 contentDescription = "Juni Watch",
                 modifier = Modifier.height(68.dp).weight(0.9f)
             )
