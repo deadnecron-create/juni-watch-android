@@ -224,6 +224,7 @@ private fun HourlyMetricTimeline(
 
     Text(title, fontWeight = FontWeight.SemiBold)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val chartWidth = maxWidth * zoom
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -235,7 +236,7 @@ private fun HourlyMetricTimeline(
                 .horizontalScroll(rememberScrollState())
         ) {
             Row(
-                modifier = Modifier.width(maxWidth * zoom),
+                modifier = Modifier.width(chartWidth),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 (0..23).forEach { hour ->
