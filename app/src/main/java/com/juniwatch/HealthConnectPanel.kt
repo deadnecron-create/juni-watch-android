@@ -163,12 +163,19 @@ internal fun HealthConnectPanel() {
                 if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
                     if (summaries.isNotEmpty()) {
                         Text("Дни", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            summaries.forEachIndexed { index, summary ->
-                                DayCard(summary, onClick = { selectedDay = index })
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val dayCardWidth = maxWidth * 0.78f
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                summaries.forEachIndexed { index, summary ->
+                                    DayCard(
+                                        summary,
+                                        cardWidth = dayCardWidth,
+                                        onClick = { selectedDay = index }
+                                    )
+                                }
                             }
                         }
                     }
@@ -183,10 +190,10 @@ internal fun HealthConnectPanel() {
 }
 
 @Composable
-private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
+private fun DayCard(summary: DailyHealthSummary, cardWidth: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(0.78f),
+        modifier = Modifier.width(cardWidth),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
