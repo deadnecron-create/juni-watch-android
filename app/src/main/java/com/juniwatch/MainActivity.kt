@@ -1,7 +1,9 @@
 package com.juniwatch
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,15 +32,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +72,7 @@ private enum class AppTab(val title: String) {
 
 @Composable
 private fun JuniWatchApp() {
+    HealthConnectFirstLaunchPermissionRequest()
     var selectedTab by remember { mutableIntStateOf(0) }
     var sharingEnabled by remember { mutableStateOf(false) }
     val tabs = AppTab.entries
@@ -96,6 +110,41 @@ private fun JuniWatchApp() {
                 AppTab.OVERVIEW -> OverviewScreen(sharingEnabled, { sharingEnabled = it })
                 AppTab.SOURCES -> SourcesScreen()
                 AppTab.SETTINGS -> SettingsScreen()
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun HealthConnectFirstLaunchPermissionRequest() {
+    val context = LocalContext.current
+    val sdkStatus = remember { HealthConnectClient.getSdkStatus(context) }
+    val preferences = remember {
+        context.getSharedPreferences("juni_watch_permissions", Context.MODE_PRIVATE)
+    }
+    val requestedPermissions = remember {
+        setOf(
+            HealthPermission.getReadPermission(StepsRecord::class),
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+            HealthPermission.getReadPermission(SleepSessionRecord::class),
+            HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+            HealthPermission.getReadPermission(DistanceRecord::class)
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { }
+
+    LaunchedEffect(sdkStatus) {
+        if (sdkStatus == HealthConnectClient.SDK_AVAILABLE &&
+            !preferences.getBoolean("initial_request_attempted", false)
+        ) {
+            preferences.edit().putBoolean("initial_request_attempted", true).apply()
+            try {
+                permissionLauncher.launch(requestedPermissions)
+            } catch (_: Exception) {
+                preferences.edit().putBoolean("initial_request_attempted", false).apply()
             }
         }
     }
