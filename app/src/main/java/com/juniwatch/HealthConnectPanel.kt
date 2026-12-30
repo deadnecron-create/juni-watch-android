@@ -243,6 +243,8 @@ private fun SleepStateTimeline(
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val axisColor = MaterialTheme.colorScheme.outlineVariant
+        val asleepColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+        val awakeColor = androidx.compose.ui.graphics.Color(0xFFE89A45)
         val scrollState = rememberScrollState()
         val contentWidth = maxWidth * zoom
         Box(
@@ -270,8 +272,7 @@ private fun SleepStateTimeline(
                         val left = (startFraction * size.width).toFloat()
                         val right = (endFraction * size.width).toFloat().coerceAtLeast(left + 1f)
                         drawRoundRect(
-                            color = if (segment.isAsleep) MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-                                else androidx.compose.ui.graphics.Color(0xFFE89A45),
+                            color = if (segment.isAsleep) asleepColor else awakeColor,
                             topLeft = androidx.compose.ui.geometry.Offset(left, 2.dp.toPx()),
                             size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), size.height - 4.dp.toPx()),
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
