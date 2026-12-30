@@ -124,7 +124,7 @@ internal fun HealthConnectPanel() {
                 MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
                 MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
                 MetricLine("Пульс", summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "Нет данных")
-                MetricLine("Сон", formatValue(summary.sleepMinutes, "мин"))
+                MetricLine("Сон", formatSleep(summary.sleepMinutes))
                 Text("Связанные показатели: шаги — калории, расстояние и пульс; сон — пульс.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
