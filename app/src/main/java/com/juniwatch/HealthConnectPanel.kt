@@ -251,59 +251,52 @@ private fun SleepStateTimeline(
         )
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val plotWidth = maxWidth * zoom
-        val plotHeight = 44.dp
         val axisColor = MaterialTheme.colorScheme.outlineVariant
         val scrollState = rememberScrollState()
-        Column(modifier = Modifier.fillMaxWidth()) {
-            androidx.compose.foundation.Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(plotHeight)
-                    .transformable(state = transformState)
-                    .horizontalScroll(scrollState)
-            ) {
-                val dayMillis = 24.0 * 60.0 * 60.0 * 1000.0
-                val localDate = segments.firstOrNull()?.let {
-                    java.time.Instant.ofEpochMilli(it.startMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val contentWidth = maxWidth * zoom
+        Box(
+            modifier = Modifier.fillMaxWidth()
+                .transformable(state = transformState)
+                .horizontalScroll(scrollState)
+        ) {
+            Column(modifier = Modifier.width(contentWidth)) {
+                androidx.compose.foundation.Canvas(
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    segments.forEach { segment ->
+                        val start = java.time.Instant.ofEpochMilli(segment.startMillis)
+                            .atZone(java.time.ZoneId.systemDefault())
+                        val end = java.time.Instant.ofEpochMilli(segment.endMillis)
+                            .atZone(java.time.ZoneId.systemDefault())
+                        val startFraction = (start.hour * 60.0 + start.minute + start.second / 60.0) / 1440.0
+                        val endFraction = if (end.toLocalDate() != start.toLocalDate()) 1.0
+                            else (end.hour * 60.0 + end.minute + end.second / 60.0) / 1440.0
+                        val left = (startFraction * size.width).toFloat()
+                        val right = (endFraction * size.width).toFloat().coerceAtLeast(left + 1f)
+                        drawRoundRect(
+                            color = if (segment.isAsleep) MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
+                                else androidx.compose.ui.graphics.Color(0xFFE89A45),
+                            topLeft = androidx.compose.ui.geometry.Offset(left, 2.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), size.height - 4.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
+                        )
+                    }
                 }
-                val width = size.width * zoom
-                drawRoundRect(
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                    size = androidx.compose.ui.geometry.Size(width, size.height)
-                )
-                segments.forEach { segment ->
-                    val start = java.time.Instant.ofEpochMilli(segment.startMillis)
-                        .atZone(java.time.ZoneId.systemDefault())
-                    val end = java.time.Instant.ofEpochMilli(segment.endMillis)
-                        .atZone(java.time.ZoneId.systemDefault())
-                    val startFraction = (start.hour * 60.0 + start.minute + start.second / 60.0) / 1440.0
-                    val endFraction = (end.hour * 60.0 + end.minute + end.second / 60.0) / 1440.0
-                    val left = (startFraction * width).toFloat()
-                    val right = (endFraction * width).toFloat().coerceAtLeast(left + 1f)
-                    drawRoundRect(
-                        color = if (segment.isAsleep) MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-                            else androidx.compose.ui.graphics.Color(0xFFE89A45),
-                        topLeft = androidx.compose.ui.geometry.Offset(left, 2.dp.toPx()),
-                        size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), size.height - 4.dp.toPx()),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
-                    )
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+                    val y = 1.dp.toPx()
+                    drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f, y),
+                        androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
+                    listOf(0, 6, 12, 18).forEach { hour ->
+                        val x = size.width * hour / 24f
+                        drawLine(axisColor, androidx.compose.ui.geometry.Offset(x, y),
+                            androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), 1.dp.toPx())
+                    }
                 }
-            }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
-                val y = 1.dp.toPx()
-                drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f, y),
-                    androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
-                listOf(0, 6, 12, 18).forEach { hour ->
-                    val x = size.width * hour / 24f
-                    drawLine(axisColor, androidx.compose.ui.geometry.Offset(x, y),
-                        androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), 1.dp.toPx())
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("0", "6", "12", "18", "(ч)").forEach { label ->
-                    Text(label, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("0", "6", "12", "18", "(ч)").forEach { label ->
+                        Text(label, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
