@@ -14,7 +14,8 @@
 - Daily summaries continue to be produced by the Health Data Engine from raw records, so daily-vs-hourly reconciliation is explicitly checked against device data and may differ if the provider's aggregate and raw-record semantics differ.
 - Health Connect may omit empty aggregate buckets. The UI renders 24 hour positions and displays an em dash where the provider supplied no observation; it does not synthesize a zero.
 - Heart-rate point samples are assigned to their local wall-clock hour and averaged within that hour.
-- Sleep stage/session intervals are clipped to the requested range and split at local hour boundaries. Sessions without stage detail fall back to the session interval and should be treated as an estimate.
+- Sleep session intervals are clipped to the requested range and split at local hour boundaries. Within a session with stage detail, sleep stages are counted as asleep and the remaining covered time in the session envelope is counted as awake; overlapping sleep-stage intervals are merged before duration calculation. Sessions without stage detail fall back to the full session interval as asleep and do not imply separately observed awake time.
+- The initial sleep timeline distinguishes only asleep (blue) and awake (orange) within recorded session boundaries. Time outside a session remains unknown, not awake. This is a temporal interpretation of provider records, not a clinical interpretation.
 - Hour buckets are provider observations, not clinical interpretations. The five timelines are shown separately; the UI only exposes the requested contextual associations (steps with calories, distance and heart rate; sleep with heart rate).
 - Time grouping uses the device's local zone. Daylight-saving transitions can produce a local day with other than 24 physical one-hour intervals; the first UI presentation has 24 hour labels and should be revisited for zones with DST transitions.
 
