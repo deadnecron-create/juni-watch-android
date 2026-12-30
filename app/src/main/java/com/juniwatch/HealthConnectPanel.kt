@@ -165,7 +165,7 @@ internal fun HealthConnectPanel() {
                 HourlyMetricTimeline("Расстояние · метры за час (м)", byHour) { it.distanceMeters }
                 HourlyMetricTimeline("Активные калории · за час (ккал)", byHour) { it.activeEnergyKcal }
                 HourlyMetricTimeline("Пульс · среднее за час (уд/мин)", byHour) { it.averageHeartRateBpm }
-                SleepStateTimeline(byHour, timeline?.sleepSegments.orEmpty())
+                SleepStageTimeline(timeline?.sleepSegments.orEmpty())
                 MetricLine("Шаги", summary.steps.toLong().toString())
                 MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
                 MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
@@ -296,106 +296,76 @@ private fun DayMetricRow(label: String, value: String, showDivider: Boolean = tr
 }
 
 @Composable
-private fun SleepStateTimeline(
-    values: Map<Int, HourlyHealthBucket>,
-    segments: List<com.juniwatch.health.SleepStateSegment>
-) {
-    var selectedHour by remember { mutableIntStateOf(-1) }
-    var zoom by remember { mutableStateOf(1f) }
-    val transformState = rememberTransformableState { zoomChange, _, _ ->
-        zoom = (zoom * zoomChange).coerceIn(1f, 4f)
+private fun SleepStageTimeline(segments: List<com.juniwatch.health.SleepStateSegment>) {
+    val observed = segments.filter { it.endMillis > it.startMillis }
+    if (observed.isEmpty()) {
+        Text("Сон · нет данных о стадиях", fontWeight = FontWeight.SemiBold)
+        return
     }
-    val sleep = (0..23).map { values[it]?.sleepMinutes }
-    val awake = (0..23).map { values[it]?.awakeMinutes }
-    val observed = segments.isNotEmpty() || (0..23).any { sleep[it] != null || awake[it] != null }
-    val selectedSleep = sleep.getOrNull(selectedHour)
-    val selectedAwake = awake.getOrNull(selectedHour)
-    val displayedTotal = if (selectedSleep != null && selectedAwake != null) {
-        (selectedSleep + selectedAwake + 0.5).toInt()
-    } else null
-    val displayedSleep = selectedSleep?.let { (it + 0.5).toInt() }
-    val displayedAwake = if (displayedTotal != null && displayedSleep != null) {
-        (displayedTotal - displayedSleep).coerceAtLeast(0)
-    } else selectedAwake?.let { (it + 0.5).toInt() }
-
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text("Сон · сон и бодрствование", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-        if (zoom > 1.01f) {
-            OutlinedButton(onClick = { zoom = 1f }) { Text("1×") }
+    val zone = java.time.ZoneId.systemDefault()
+    val first = observed.minOf { it.startMillis }
+    val last = observed.maxOf { it.endMillis }
+    val start = java.time.Instant.ofEpochMilli(first).atZone(zone).minusHours(1).withMinute(0).withSecond(0).withNano(0)
+    val end = java.time.Instant.ofEpochMilli(last).atZone(zone).plusHours(1).withMinute(0).withSecond(0).withNano(0)
+    val rangeStart = start.toInstant().toEpochMilli()
+    val rangeEnd = end.toInstant().toEpochMilli()
+    val range = (rangeEnd - rangeStart).toDouble().coerceAtLeast(1.0)
+    val lanes = listOf(
+        com.juniwatch.health.SleepStage.AWAKE to ("Бодрствование" to androidx.compose.ui.graphics.Color(0xFFE89A45)),
+        com.juniwatch.health.SleepStage.LIGHT to ("Поверхностный" to androidx.compose.ui.graphics.Color(0xFF78A9E8)),
+        com.juniwatch.health.SleepStage.REM to ("REM-сон" to androidx.compose.ui.graphics.Color(0xFF9573C7)),
+        com.juniwatch.health.SleepStage.DEEP to ("Крепкий" to androidx.compose.ui.graphics.Color(0xFF4659A8))
+    )
+    val merged = lanes.associate { (stage, _) ->
+        stage to observed.filter { it.stage == stage }.sortedBy { it.startMillis }.fold(mutableListOf<Pair<Long,Long>>()) { acc, item ->
+            val prev = acc.lastOrNull()
+            if (prev != null && item.startMillis <= prev.second) acc[acc.lastIndex] = prev.first to maxOf(prev.second, item.endMillis)
+            else acc += item.startMillis to item.endMillis
+            acc
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            if (selectedHour in 0..23 && (selectedSleep != null || selectedAwake != null)) {
-                "Сон ${displayedSleep ?: "—"} мин · Бодрствование ${displayedAwake ?: "—"} мин"
-            } else if (selectedHour in 0..23) "Нет данных" else "Выбери час",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            if (selectedHour in 0..23) "%02d:00–%02d:00".format(selectedHour, (selectedHour + 1) % 24)
-            else if (observed) "Состояние по фактическим временным интервалам"
-            else "Нет данных о сессиях сна",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val axisColor = MaterialTheme.colorScheme.outlineVariant
-        val asleepColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.82f)
-        val awakeColor = androidx.compose.ui.graphics.Color(0xFFE89A45)
-        val scrollState = rememberScrollState()
-        val contentWidth = maxWidth * zoom
-        Box(
-            modifier = Modifier.fillMaxWidth()
-                .transformable(state = transformState)
-                .horizontalScroll(scrollState)
-        ) {
-            Column(modifier = Modifier.width(contentWidth)) {
-                androidx.compose.foundation.Canvas(
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                        .pointerInput(zoom) {
-                            detectTapGestures { tap ->
-                                selectedHour = ((tap.x / size.width) * 24f).toInt().coerceIn(0, 23)
-                            }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Сон", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            Text(
+                "${java.time.Duration.ofMillis(observed.filter { it.stage != com.juniwatch.health.SleepStage.AWAKE }.sumOf { it.endMillis-it.startMillis }).toMinutes()/60} ч ${java.time.Duration.ofMillis(observed.filter { it.stage != com.juniwatch.health.SleepStage.AWAKE }.sumOf { it.endMillis-it.startMillis }).toMinutes()%60} мин",
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Час до сна", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Сон", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(2f), color = MaterialTheme.colorScheme.primary)
+            Text("Час после сна", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column {
+            lanes.forEach { (stage, labelColor) ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(labelColor.first, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.labelSmall)
+                    androidx.compose.foundation.Canvas(Modifier.weight(1f).height(24.dp)) {
+                        val y = size.height / 2f
+                        drawLine(MaterialTheme.colorScheme.outlineVariant, androidx.compose.ui.geometry.Offset(0f,y), androidx.compose.ui.geometry.Offset(size.width,y), 1.dp.toPx())
+                        merged[stage].orEmpty().forEach { (a,b) ->
+                            val left = ((a-rangeStart)/range).toFloat()*size.width
+                            val right = ((b-rangeStart)/range).toFloat()*size.width
+                            drawRoundRect(labelColor.second, androidx.compose.ui.geometry.Offset(left,y-8.dp.toPx()),
+                                androidx.compose.ui.geometry.Size((right-left).coerceAtLeast(2.dp.toPx()),16.dp.toPx()),
+                                androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
                         }
-                ) {
-                    segments.forEach { segment ->
-                        val start = java.time.Instant.ofEpochMilli(segment.startMillis)
-                            .atZone(java.time.ZoneId.systemDefault())
-                        val end = java.time.Instant.ofEpochMilli(segment.endMillis)
-                            .atZone(java.time.ZoneId.systemDefault())
-                        val startFraction = (start.hour * 60.0 + start.minute + start.second / 60.0) / 1440.0
-                        val endFraction = if (end.toLocalDate() != start.toLocalDate()) 1.0
-                            else (end.hour * 60.0 + end.minute + end.second / 60.0) / 1440.0
-                        val left = (startFraction * size.width).toFloat()
-                        val right = (endFraction * size.width).toFloat().coerceAtLeast(left + 1f)
-                        drawRoundRect(
-                            color = if (segment.isAsleep) asleepColor else awakeColor,
-                            topLeft = androidx.compose.ui.geometry.Offset(left, 2.dp.toPx()),
-                            size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), size.height - 4.dp.toPx()),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx())
-                        )
-                    }
-                }
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
-                    val y = 1.dp.toPx()
-                    drawLine(axisColor, androidx.compose.ui.geometry.Offset(0f, y),
-                        androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx())
-                    listOf(0, 6, 12, 18).forEach { hour ->
-                        val x = size.width * hour / 24f
-                        drawLine(axisColor, androidx.compose.ui.geometry.Offset(x, y),
-                            androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), 1.dp.toPx())
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    listOf("0", "6", "12", "18", "(ч)").forEach { label ->
-                        Text(label, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
+        val totalHours = (rangeEnd-rangeStart).toDouble()/3_600_000.0
+        val tickHours = when { totalHours <= 6 -> 0.5; totalHours <= 12 -> 1.0; else -> 2.0 }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val ticks = generateSequence(0.0) { it + tickHours }.takeWhile { it <= totalHours + 0.001 }.toList()
+            ticks.forEach { offset ->
+                val instant = java.time.Instant.ofEpochMilli(rangeStart + (offset*3_600_000).toLong())
+                Text(instant.atZone(zone).hour.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Text("● Бодрствование   ● Поверхностный   ● REM   ● Крепкий",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
