@@ -217,6 +217,15 @@ private fun SleepStateTimeline(
     val sleep = (0..23).map { values[it]?.sleepMinutes }
     val awake = (0..23).map { values[it]?.awakeMinutes }
     val observed = segments.isNotEmpty() || (0..23).any { sleep[it] != null || awake[it] != null }
+    val selectedSleep = sleep.getOrNull(selectedHour)
+    val selectedAwake = awake.getOrNull(selectedHour)
+    val displayedTotal = if (selectedSleep != null && selectedAwake != null) {
+        (selectedSleep + selectedAwake + 0.5).toInt()
+    } else null
+    val displayedSleep = selectedSleep?.let { (it + 0.5).toInt() }
+    val displayedAwake = if (displayedTotal != null && displayedSleep != null) {
+        (displayedTotal - displayedSleep).coerceAtLeast(0)
+    } else selectedAwake?.let { (it + 0.5).toInt() }
 
     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text("Сон · сон и бодрствование", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -226,9 +235,8 @@ private fun SleepStateTimeline(
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            if (selectedHour in 0..23 && (sleep[selectedHour] != null || awake[selectedHour] != null)) {
-                "Сон ${sleep[selectedHour]?.let { "%.0f".format(Locale.getDefault(), it) } ?: "—"} мин · " +
-                    "Бодрствование ${awake[selectedHour]?.let { "%.0f".format(Locale.getDefault(), it) } ?: "—"} мин"
+            if (selectedHour in 0..23 && (selectedSleep != null || selectedAwake != null)) {
+                "Сон ${displayedSleep ?: "—"} мин · Бодрствование ${displayedAwake ?: "—"} мин"
             } else if (selectedHour in 0..23) "Нет данных" else "Выбери час",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
