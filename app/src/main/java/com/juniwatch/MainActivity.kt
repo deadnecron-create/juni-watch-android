@@ -178,7 +178,7 @@ private fun JuniBrandHeader(modifier: Modifier = Modifier) {
             Image(
                 painter = painterResource(id = R.drawable.ic_juni_watch_mark),
                 contentDescription = "Juni Watch",
-                modifier = Modifier.height(72.dp)
+                modifier = Modifier.height(76.dp)
             )
             Text(
                 "UNI WATCH",
