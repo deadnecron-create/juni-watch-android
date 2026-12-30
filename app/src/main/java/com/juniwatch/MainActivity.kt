@@ -2,9 +2,12 @@ package com.juniwatch
 
 import android.content.Context
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +43,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +64,21 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.WHITE
+        window.navigationBarColor = android.graphics.Color.WHITE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                    android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         setContent {
             MaterialTheme {
                 JuniWatchApp()
@@ -152,6 +174,49 @@ private fun HealthConnectFirstLaunchPermissionRequest() {
 }
 
 @Composable
+private fun JuniBrandHeader(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.5.dp, Color(0xFF00102B), RoundedCornerShape(22.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_juni_watch_mark),
+                contentDescription = "Juni Watch",
+                modifier = Modifier.height(68.dp).weight(0.9f)
+            )
+            Text(
+                "UNI WATCH",
+                modifier = Modifier.weight(3.1f),
+                color = Color(0xFF00102B),
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                maxLines = 1
+            )
+        }
+        Text(
+            "ТВОЙ ДЕНЬ. ТВОЙ КОНТЕКСТ. ПОД ТВОИМ КОНТРОЛЕМ.",
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            color = Color(0xFF26364F),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1
+        )
+        Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF244D7C), thickness = 1.dp)
+            androidx.compose.material3.HorizontalDivider(color = Color(0xFF244D7C), thickness = 1.dp)
+        }
+    }
+}
+
+@Composable
 private fun OverviewScreen(
     sharingEnabled: Boolean,
     onSharingChanged: (Boolean) -> Unit
@@ -163,15 +228,7 @@ private fun OverviewScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(top = 24.dp)) {
-                Text("Juni Watch", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Твой день. Твой контекст. Под твоим контролем.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
+            JuniBrandHeader(modifier = Modifier.padding(top = 12.dp))
         }
         item {
             StatusCard(
