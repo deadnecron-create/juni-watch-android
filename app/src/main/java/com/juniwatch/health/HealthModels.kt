@@ -28,10 +28,11 @@ data class HourlyHealthBucket(
     val awakeMinutes: Double? = null
 )
 
+enum class SleepStage { AWAKE, LIGHT, REM, DEEP, UNSPECIFIED }
 data class SleepStateSegment(
     val startMillis: Long,
     val endMillis: Long,
-    val isAsleep: Boolean
+    val stage: SleepStage
 )
 
 data class DailyHealthTimeline(
