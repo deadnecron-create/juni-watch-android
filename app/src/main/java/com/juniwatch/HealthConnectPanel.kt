@@ -425,7 +425,10 @@ private fun HourlyMetricTimeline(
                                 androidx.compose.ui.geometry.Offset(x, y + 6.dp.toPx()), strokeWidth = 1.dp.toPx())
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         tickHours.forEach { hour ->
                             Text(hour.toString(), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -436,7 +439,9 @@ private fun HourlyMetricTimeline(
                 }
             }
             Box(
-                modifier = Modifier.width(axisWidth).height(chartHeight + 18.dp)
+                // Match the full plot column, including the time-label row, so the
+                // value axis starts at the same top edge as the bars.
+                modifier = Modifier.width(axisWidth).height(chartHeight + 18.dp + 20.dp)
             ) {
                 val sideAxisLineColor = MaterialTheme.colorScheme.outlineVariant
                 androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
