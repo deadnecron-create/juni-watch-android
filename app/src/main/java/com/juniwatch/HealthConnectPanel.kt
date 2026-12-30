@@ -111,15 +111,15 @@ internal fun HealthConnectPanel() {
                 val summary = summaries[selectedDay]
                 OutlinedButton(onClick = { selectedDay = -1 }) { Text("← Все дни") }
                 Text(summary.date, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Почасовая активность", style = MaterialTheme.typography.titleMedium)
+                Text("Почасовые показатели", style = MaterialTheme.typography.titleMedium)
                 val timeline = timelines.firstOrNull { it.date == summary.date }
                 val zone = java.time.ZoneId.systemDefault()
                 val byHour = timeline?.buckets?.associateBy { java.time.Instant.ofEpochMilli(it.hourStartMillis).atZone(zone).hour }.orEmpty()
-                HourlyMetricTimeline("Шаги", byHour) { it.steps }
-                HourlyMetricTimeline("Расстояние", byHour) { it.distanceMeters }
-                HourlyMetricTimeline("Ккал", byHour) { it.activeEnergyKcal }
-                HourlyMetricTimeline("Пульс", byHour) { it.averageHeartRateBpm }
-                HourlyMetricTimeline("Сон", byHour) { it.sleepMinutes }
+                HourlyMetricTimeline("Шаги · количество за час (шт.)", byHour) { it.steps }
+                HourlyMetricTimeline("Расстояние · метры за час (м)", byHour) { it.distanceMeters }
+                HourlyMetricTimeline("Активные калории · за час (ккал)", byHour) { it.activeEnergyKcal }
+                HourlyMetricTimeline("Пульс · среднее за час (уд/мин)", byHour) { it.averageHeartRateBpm }
+                HourlyMetricTimeline("Сон · минут сна за час (мин)", byHour) { it.sleepMinutes }
                 MetricLine("Шаги", summary.steps.toLong().toString())
                 MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
                 MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
@@ -128,8 +128,8 @@ internal fun HealthConnectPanel() {
                 Text("Связанные показатели: шаги — калории, расстояние и пульс; сон — пульс.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Text("Health Connect", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Чтение за последние 7 дней. Только чтение, без фонового доступа и без отправки на сервер.")
+                Text("Данные за 7 дней", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Общая сводка по подключённым источникам. Сейчас чтение выполняется из Health Connect; только по нажатию, без фонового доступа и отправки на сервер.")
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
                     if (!grantedPermissions.containsAll(requestedPermissions)) {
@@ -208,8 +208,8 @@ private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
             Text(formatDate(summary.date), fontWeight = FontWeight.SemiBold)
             Text("Шаги · ${summary.steps.toLong()}")
             Text("Расстояние · ${formatValue(summary.distanceMeters, "м")}")
-            Text("Калории · ${formatValue(summary.activeEnergyKcal, "ккал")}")
-            Text("Сон · ${formatValue(summary.sleepMinutes, "мин")}")
+            Text("Активные калории · ${formatValue(summary.activeEnergyKcal, "ккал")}")
+            Text("Сон · ${formatSleep(summary.sleepMinutes)}")
             Text("Пульс · " + (summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "нет данных"))
             Text("Открыть день →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
         }
@@ -256,6 +256,8 @@ private fun MetricLine(title: String, value: String) {
         Text(value, fontWeight = FontWeight.Medium)
     }
 }
+
+private fun formatSleep(value: Double): String = "${(value / 60.0).toInt()} ч ${(value % 60.0).toInt()} мин"
 
 private fun formatValue(value: Double, unit: String): String =
     String.format(Locale.getDefault(), "%.0f %s", value, unit)
