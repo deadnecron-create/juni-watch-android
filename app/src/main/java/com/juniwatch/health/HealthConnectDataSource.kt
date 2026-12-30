@@ -71,6 +71,7 @@ class HealthConnectDataSource(
         }
 
         if (canReadSteps) {
+            val stepIntervals = mutableListOf<StepRecordInterval>()
             var pageToken: String? = null
             do {
                 val response = client.readRecords(
@@ -94,18 +95,20 @@ class HealthConnectDataSource(
                             end.toEpochMilli(),
                             HealthDataSource.HEALTH_CONNECT
                         )
-                        StepHourlyAllocator.allocate(
-                            record.count.toDouble(), start.toEpochMilli(), end.toEpochMilli(), zoneId
-                        ).forEach { allocation ->
-                            val bucketStart = Instant.ofEpochMilli(allocation.hourStartMillis)
-                            val date = bucketStart.atZone(zoneId).toLocalDate().toString()
-                            val target = hour(date, bucketStart)
-                            target.steps = (target.steps ?: 0.0) + allocation.steps
-                        }
+                        stepIntervals += StepRecordInterval(
+                            record.metadata.id, record.count.toDouble(), start.toEpochMilli(), end.toEpochMilli()
+                        )
                     }
                 }
                 pageToken = response.pageToken
             } while (pageToken != null)
+
+            StepHourlyAllocator.allocateRecords(stepIntervals, zoneId).forEach { allocation ->
+                val bucketStart = Instant.ofEpochMilli(allocation.hourStartMillis)
+                val date = bucketStart.atZone(zoneId).toLocalDate().toString()
+                val target = hour(date, bucketStart)
+                target.steps = allocation.steps
+            }
         }
 
         if (HealthPermission.getReadPermission(SleepSessionRecord::class) in grantedPermissions) {
