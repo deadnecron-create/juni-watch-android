@@ -28,9 +28,16 @@ data class HourlyHealthBucket(
     val awakeMinutes: Double? = null
 )
 
+data class SleepStateSegment(
+    val startMillis: Long,
+    val endMillis: Long,
+    val isAsleep: Boolean
+)
+
 data class DailyHealthTimeline(
     val date: String,
-    val buckets: List<HourlyHealthBucket>
+    val buckets: List<HourlyHealthBucket>,
+    val sleepSegments: List<SleepStateSegment> = emptyList()
 )
 
 data class HealthConnectReadResult(
