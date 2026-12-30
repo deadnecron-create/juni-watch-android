@@ -9,7 +9,7 @@
 
 ## Mapping
 - Steps, active calories, and distance use per-day Health Connect aggregate queries. This delegates supported activity deduplication to Health Connect.
-- Sleep duration is derived from SleepSessionRecord intervals and normalized to minutes.
+- Sleep duration uses explicit sleeping/light/deep/REM stage intervals when provided; sessions without stage detail fall back to the session interval and should be treated as an estimate.
 - Heart rate is read as individual point samples and normalized to bpm.
 - All samples are tagged HEALTH_CONNECT and passed through HealthDataProcessor.
 
