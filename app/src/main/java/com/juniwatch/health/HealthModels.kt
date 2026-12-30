@@ -24,7 +24,8 @@ data class HourlyHealthBucket(
     val distanceMeters: Double? = null,
     val activeEnergyKcal: Double? = null,
     val averageHeartRateBpm: Double? = null,
-    val sleepMinutes: Double? = null
+    val sleepMinutes: Double? = null,
+    val awakeMinutes: Double? = null
 )
 
 data class DailyHealthTimeline(
