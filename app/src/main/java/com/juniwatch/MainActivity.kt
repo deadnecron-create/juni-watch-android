@@ -184,7 +184,7 @@ private fun SourcesScreen() {
             )
         }
         item { SourceCard("Wear OS", "Часы и датчики", "Интеграция ещё не подключена.") }
-        item { SourceCard("Health Connect", "Данные здоровья и активности", "Интеграция ещё не подключена.") }
+        item { HealthConnectPanel() }
         item { SourceCard("Смартфон", "Системные данные и разрешённые приложения", "Источники пока не настроены.") }
     }
 }
