@@ -38,6 +38,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.juniwatch.health.DailyHealthSummary
+import com.juniwatch.health.DailyHealthTimeline
+import com.juniwatch.health.HourlyHealthBucket
 import com.juniwatch.health.HealthConnectDataSource
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -64,6 +66,7 @@ internal fun HealthConnectPanel() {
     }
     var grantedPermissions by remember { mutableStateOf<Set<String>>(emptySet()) }
     var summaries by remember { mutableStateOf<List<DailyHealthSummary>>(emptyList()) }
+    var timelines by remember { mutableStateOf<List<DailyHealthTimeline>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Доступ ещё не проверен.") }
     var selectedDay by remember { mutableIntStateOf(-1) }
@@ -108,8 +111,15 @@ internal fun HealthConnectPanel() {
                 val summary = summaries[selectedDay]
                 OutlinedButton(onClick = { selectedDay = -1 }) { Text("← Все дни") }
                 Text(summary.date, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Подробности дня", style = MaterialTheme.typography.titleMedium)
-                Text("Почасовые шкалы появятся после получения часовых агрегатов Health Connect. Дневные суммы нельзя достоверно распределить по часам.")
+                Text("Почасовая активность", style = MaterialTheme.typography.titleMedium)
+                val timeline = timelines.firstOrNull { it.date == summary.date }
+                val zone = java.time.ZoneId.systemDefault()
+                val byHour = timeline?.buckets?.associateBy { java.time.Instant.ofEpochMilli(it.hourStartMillis).atZone(zone).hour }.orEmpty()
+                HourlyMetricTimeline("Шаги", byHour) { it.steps }
+                HourlyMetricTimeline("Расстояние", byHour) { it.distanceMeters }
+                HourlyMetricTimeline("Ккал", byHour) { it.activeEnergyKcal }
+                HourlyMetricTimeline("Пульс", byHour) { it.averageHeartRateBpm }
+                HourlyMetricTimeline("Сон", byHour) { it.sleepMinutes }
                 MetricLine("Шаги", summary.steps.toLong().toString())
                 MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
                 MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
@@ -145,7 +155,8 @@ internal fun HealthConnectPanel() {
                                         status = "Сначала разреши чтение хотя бы одного типа данных."
                                     } else {
                                         val report = HealthConnectDataSource(client).readRecent(7, current)
-                                        summaries = report.dailySummaries
+                                        summaries = report.report.dailySummaries
+                                        timelines = report.timelines
                                         selectedDay = -1
                                         status = "Образцов: ${report.samples.size}; отклонено: ${report.rejected.size}; перекрытий обработано: ${report.overlapResolvedSegmentCount}."
                                     }
@@ -201,6 +212,39 @@ private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
             Text("Сон · ${formatValue(summary.sleepMinutes, "мин")}")
             Text("Пульс · " + (summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "нет данных"))
             Text("Открыть день →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun HourlyMetricTimeline(
+    title: String,
+    values: Map<Int, HourlyHealthBucket>,
+    value: (HourlyHealthBucket) -> Double?
+) {
+    Text(title, fontWeight = FontWeight.SemiBold)
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        (0..23).forEach { hour ->
+            val amount = values[hour]?.let(value)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(amount?.let { String.format(Locale.getDefault(), "%.0f", it) } ?: "—",
+                    style = MaterialTheme.typography.labelSmall)
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (amount != null && amount > 0.0)
+                            MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 12.dp)
+                    ) { Text(" ", style = MaterialTheme.typography.labelSmall) }
+                }
+                Text(String.format(Locale.getDefault(), "%02d", hour), style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
