@@ -26,3 +26,12 @@
 - Missing values remain absent; no synthetic readings are generated.
 - Availability depends on Android/Health Connect version, installed data providers, device capabilities, and granted permissions.
 - Sleep and heart-rate semantics must be validated against real source apps and devices.
+
+
+## Sleep-stage timeline
+- Sleep sessions preserve provider-reported stage segments: awake, light, REM, and deep sleep.
+- The UI displays four separate horizontal lanes in that order. Segment width follows elapsed time; adjacent same-stage intervals are merged for rendering only.
+- The timeline window is dynamically padded by one hour before the first observed stage and one hour after the last.
+- Time labels are adaptive (30-minute ticks for short windows, hourly for medium windows, two-hour ticks for longer windows) and display hour values without minutes.
+- Gaps and unsupported/unspecified stages remain unclassified; they are never inferred as awake or assigned a guessed sleep stage.
+- Sessions without stage detail are retained as unspecified sleep and are not presented as light, REM, or deep sleep.
