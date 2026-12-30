@@ -1,7 +1,9 @@
 package com.juniwatch
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,11 +27,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +73,7 @@ private enum class AppTab(val title: String) {
 
 @Composable
 private fun JuniWatchApp() {
+    HealthConnectFirstLaunchPermissionRequest()
     var selectedTab by remember { mutableIntStateOf(0) }
     var sharingEnabled by remember { mutableStateOf(false) }
     val tabs = AppTab.entries
@@ -101,6 +116,41 @@ private fun JuniWatchApp() {
     }
 }
 
+
+@Composable
+private fun HealthConnectFirstLaunchPermissionRequest() {
+    val context = LocalContext.current
+    val sdkStatus = remember { HealthConnectClient.getSdkStatus(context) }
+    val preferences = remember {
+        context.getSharedPreferences("juni_watch_permissions", Context.MODE_PRIVATE)
+    }
+    val requestedPermissions = remember {
+        setOf(
+            HealthPermission.getReadPermission(StepsRecord::class),
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+            HealthPermission.getReadPermission(SleepSessionRecord::class),
+            HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+            HealthPermission.getReadPermission(DistanceRecord::class)
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { }
+
+    LaunchedEffect(sdkStatus) {
+        if (sdkStatus == HealthConnectClient.SDK_AVAILABLE &&
+            !preferences.getBoolean("initial_request_attempted", false)
+        ) {
+            preferences.edit().putBoolean("initial_request_attempted", true).apply()
+            try {
+                permissionLauncher.launch(requestedPermissions)
+            } catch (_: Exception) {
+                preferences.edit().putBoolean("initial_request_attempted", false).apply()
+            }
+        }
+    }
+}
+
 @Composable
 private fun OverviewScreen(
     sharingEnabled: Boolean,
@@ -130,6 +180,7 @@ private fun OverviewScreen(
                 icon = { Icon(Icons.Default.Watch, contentDescription = null) }
             )
         }
+        item { HealthConnectPanel() }
         item {
             Text("Сегодня", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,8 +235,67 @@ private fun SourcesScreen() {
             )
         }
         item { SourceCard("Wear OS", "Часы и датчики", "Интеграция ещё не подключена.") }
-        item { SourceCard("Health Connect", "Данные здоровья и активности", "Интеграция ещё не подключена.") }
+        item { HealthConnectSourceCard() }
         item { SourceCard("Смартфон", "Системные данные и разрешённые приложения", "Источники пока не настроены.") }
+    }
+}
+
+
+@Composable
+private fun HealthConnectSourceCard() {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val client = remember {
+        if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE)
+            HealthConnectClient.getOrCreate(context) else null
+    }
+    val permissions = remember {
+        setOf(
+            HealthPermission.getReadPermission(StepsRecord::class),
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+            HealthPermission.getReadPermission(SleepSessionRecord::class),
+            HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
+            HealthPermission.getReadPermission(DistanceRecord::class)
+        )
+    }
+    var granted by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val refreshScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun refresh() {
+        refreshScope.launch {
+            granted = try { client?.permissionController?.getGrantedPermissions().orEmpty() }
+            catch (_: Exception) { emptySet() }
+        }
+    }
+    val launcher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract()
+    ) { refresh() }
+    LaunchedEffect(client) { refresh() }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, client) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val available = client != null
+    val allowed = available && granted.containsAll(permissions)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Health Connect", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (!available) "Не разрешено · источник недоступен"
+                else if (allowed) "Разрешено" else "Не разрешено",
+                color = if (allowed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium)
+            Text("Доступ к чтению: ${granted.intersect(permissions).size} из ${permissions.size} типов данных.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (available && !granted.containsAll(permissions)) {
+                OutlinedButton(onClick = { launcher.launch(permissions) }) { Text("Настроить доступ") }
+            }
+        }
     }
 }
 

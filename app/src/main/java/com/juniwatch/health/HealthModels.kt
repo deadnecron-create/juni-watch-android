@@ -16,6 +16,28 @@ data class DailyHealthSummary(
     val distanceMeters: Double, val averageHeartRateBpm: Double?,
     val provenance: Map<HealthMetric, MetricProvenance> = emptyMap()
 )
+
+/** One local wall-clock hour. Null means the source supplied no observation for that metric. */
+data class HourlyHealthBucket(
+    val hourStartMillis: Long,
+    val steps: Double? = null,
+    val distanceMeters: Double? = null,
+    val activeEnergyKcal: Double? = null,
+    val averageHeartRateBpm: Double? = null,
+    val sleepMinutes: Double? = null,
+    val awakeMinutes: Double? = null
+)
+
+data class DailyHealthTimeline(
+    val date: String,
+    val buckets: List<HourlyHealthBucket>
+)
+
+data class HealthConnectReadResult(
+    val report: ProcessingReport,
+    val timelines: List<DailyHealthTimeline>
+)
+
 data class ProcessingReport(
     val samples: List<HealthSample>, val rejected: List<NormalizationResult.Rejected>,
     val duplicateCount: Int, val dailySummaries: List<DailyHealthSummary>,
