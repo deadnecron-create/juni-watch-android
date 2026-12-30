@@ -171,8 +171,6 @@ internal fun HealthConnectPanel() {
                                 DayCard(summary, onClick = { selectedDay = index })
                             }
                         }
-                        Text("Листай дни по горизонтали и нажми на карточку для подробностей.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else if (sdkStatus == HealthConnectClient.SDK_UNAVAILABLE) {
                     Text("Health Connect недоступен. Проверь версию Android и установку Health Connect.")
@@ -192,15 +190,64 @@ private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(formatDate(summary.date), fontWeight = FontWeight.SemiBold)
-            Text("Шаги · ${summary.steps.toLong()}")
-            Text("Расстояние · ${formatValue(summary.distanceMeters, "м")}")
-            Text("Активные калории · ${formatValue(summary.activeEnergyKcal, "ккал")}")
-            Text("Сон · ${formatSleep(summary.sleepMinutes)}")
-            Text("Пульс · " + (summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "нет данных"))
-            Text("Открыть день →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            Text(
+                formatDate(summary.date),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                androidx.compose.material3.HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    thickness = 1.dp
+                )
+                androidx.compose.material3.HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    thickness = 1.dp
+                )
+            }
+            DayMetricRow("Шаги", summary.steps.toLong().toString())
+            DayMetricRow("Расстояние", formatValue(summary.distanceMeters, "м"))
+            DayMetricRow("Активные калории", formatValue(summary.activeEnergyKcal, "ккал"))
+            DayMetricRow("Сон", formatSleep(summary.sleepMinutes))
+            DayMetricRow("Пульс", summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "нет данных")
         }
+    }
+}
+
+@Composable
+private fun DayMetricRow(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                value,
+                modifier = Modifier.padding(start = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                style = MaterialTheme.typography.bodyLarge
+            )
+        }
+        androidx.compose.material3.HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            thickness = 0.7.dp
+        )
     }
 }
 
