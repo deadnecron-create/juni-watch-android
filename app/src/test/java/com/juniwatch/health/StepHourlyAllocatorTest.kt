@@ -32,8 +32,8 @@ class StepHourlyAllocatorTest {
                 StepRecordInterval("b", 200.0, dayStart + 15 * 60_000L, dayStart + 45 * 60_000L)
             ), utc
         )
-        // Stable ID "a" wins the overlap; non-overlapping tails remain.
-        assertEquals(150.0, result.sumOf { it.steps }, 0.0001)
+        // Record a contributes 100; record b contributes only its non-overlapping 15-minute tail (100).
+        assertEquals(200.0, result.sumOf { it.steps }, 0.0001)
     }
 
     @Test fun doesNotCreateZeroBucketsForMissingObservations() {
