@@ -9,9 +9,9 @@
 
 ## Mapping and timelines
 - Active calories and distance use Health Connect grouped aggregate queries with one-hour duration buckets.
-- Steps are read as paginated raw StepsRecord intervals. All original records feed the daily Health Data Engine. Hourly timelines include only records no longer than one hour; long records are omitted from hourly charts rather than spread across the day and presented as fabricated activity.
-- Overlapping eligible hourly step records are resolved once using a stable record-ID tie-break, preventing double counting inside the timeline. The daily engine independently resolves interval overlaps using its documented source priority and stable ID tie-break.
-- Short records crossing an hour boundary are proportionally split by overlap duration. This remains an approximation because Health Connect does not expose individual step timestamps inside a StepsRecord.
+- Steps, active calories, and distance are read through the same Health Connect grouped aggregate query with one-hour duration buckets. This avoids reconstructing hourly steps from raw intervals and applies the provider's aggregation semantics consistently.
+- Raw StepsRecord interval allocation is not used for hourly timelines. Grouped step aggregates are treated as provider-reported hourly values; absent buckets remain absent rather than being filled with synthetic values.
+- Daily summaries continue to be produced by the Health Data Engine from raw records, so daily-vs-hourly reconciliation is explicitly checked against device data and may differ if the provider's aggregate and raw-record semantics differ.
 - Health Connect may omit empty aggregate buckets. The UI renders 24 hour positions and displays an em dash where the provider supplied no observation; it does not synthesize a zero.
 - Heart-rate point samples are assigned to their local wall-clock hour and averaged within that hour.
 - Sleep stage/session intervals are clipped to the requested range and split at local hour boundaries. Sessions without stage detail fall back to the session interval and should be treated as an estimate.
