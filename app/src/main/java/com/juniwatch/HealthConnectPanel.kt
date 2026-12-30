@@ -1,6 +1,5 @@
 package com.juniwatch
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.transformable
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
@@ -79,32 +76,41 @@ internal fun HealthConnectPanel() {
     var summaries by remember { mutableStateOf<List<DailyHealthSummary>>(emptyList()) }
     var timelines by remember { mutableStateOf<List<DailyHealthTimeline>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Доступ ещё не проверен.") }
+    var status by remember { mutableStateOf("Статистика ещё не загружена.") }
     var selectedDay by remember { mutableIntStateOf(-1) }
 
     fun refreshPermissions() {
+        if (loading || client == null) return
         scope.launch {
-            if (client != null) {
-                try {
-                    grantedPermissions = client.permissionController.getGrantedPermissions()
-                    val count = grantedPermissions.intersect(requestedPermissions).size
-                    status = "Разрешено типов данных: $count из ${requestedPermissions.size}."
-                } catch (_: Exception) {
-                    grantedPermissions = emptySet()
-                    status = "Не удалось проверить разрешения Health Connect."
+            loading = true
+            try {
+                val current = client.permissionController.getGrantedPermissions()
+                grantedPermissions = current
+                if (current.intersect(requestedPermissions).isEmpty()) {
+                    summaries = emptyList()
+                    timelines = emptyList()
+                    status = "Нет доступных источников данных. Проверь разрешения Health Connect."
+                } else {
+                    val report = HealthConnectDataSource(client).readRecent(7, current)
+                    summaries = report.report.dailySummaries
+                    timelines = report.timelines
+                    selectedDay = -1
+                    status = if (summaries.isEmpty()) "За последние 7 дней данных пока нет."
+                        else "Статистика обновлена автоматически."
                 }
+            } catch (_: SecurityException) {
+                grantedPermissions = emptySet()
+                status = "Доступ к Health Connect отозван. Проверь разрешения источника."
+            } catch (error: Exception) {
+                status = "Не удалось обновить статистику: " + (error.message ?: error.javaClass.simpleName)
+            } finally {
+                loading = false
             }
         }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = PermissionController.createRequestPermissionResultContract()
-    ) {
-        refreshPermissions()
-    }
-
-    LaunchedEffect(client) { refreshPermissions() }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, client) {
+        refreshPermissions()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refreshPermissions()
         }
@@ -140,38 +146,21 @@ internal fun HealthConnectPanel() {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Text("Данные за 7 дней", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Общая сводка по подключённым источникам. Сейчас чтение выполняется из Health Connect; только по нажатию, без фонового доступа и отправки на сервер.")
-                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val connectedSources = buildList {
+                    if (grantedPermissions.intersect(requestedPermissions).isNotEmpty()) add("Health Connect")
+                }
+                Text(
+                    "Общая сводка по подключённым источникам. Источники: " +
+                        (connectedSources.takeIf { it.isNotEmpty() }?.joinToString() ?: "нет")
+                )
+                if (loading) {
+                    Text("Обновляю статистику…", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (status.isNotBlank()) {
+                    Text(status, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                loading = true
-                                try {
-                                    val current = client!!.permissionController.getGrantedPermissions()
-                                    grantedPermissions = current
-                                    if (current.intersect(requestedPermissions).isEmpty()) {
-                                        status = "Сначала разреши чтение хотя бы одного типа данных."
-                                    } else {
-                                        val report = HealthConnectDataSource(client).readRecent(7, current)
-                                        summaries = report.report.dailySummaries
-                                        timelines = report.timelines
-                                        selectedDay = -1
-                                        status = "Образцов: ${report.report.samples.size}; отклонено: ${report.report.rejected.size}; перекрытий обработано: ${report.report.overlapResolvedSegmentCount}."
-                                    }
-                                } catch (_: SecurityException) {
-                                    grantedPermissions = emptySet()
-                                    status = "Доступ отозван или не выдан. Проверь разрешения Health Connect."
-                                } catch (error: Exception) {
-                                    status = "Ошибка чтения Health Connect: " + (error.message ?: error.javaClass.simpleName)
-                                } finally {
-                                    loading = false
-                                }
-                            }
-                        },
-                        enabled = !loading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (loading) "Читаю…" else "Считать данные за 7 дней") }
                     if (summaries.isNotEmpty()) {
                         Text("Дни", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Row(
