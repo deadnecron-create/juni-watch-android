@@ -158,7 +158,7 @@ internal fun HealthConnectPanel() {
                                         summaries = report.report.dailySummaries
                                         timelines = report.timelines
                                         selectedDay = -1
-                                        status = "Образцов: ${report.samples.size}; отклонено: ${report.rejected.size}; перекрытий обработано: ${report.overlapResolvedSegmentCount}."
+                                        status = "Образцов: ${report.report.samples.size}; отклонено: ${report.report.rejected.size}; перекрытий обработано: ${report.report.overlapResolvedSegmentCount}."
                                     }
                                 } catch (_: SecurityException) {
                                     grantedPermissions = emptySet()
