@@ -8,7 +8,7 @@
 - No network transmission and no writes to Health Connect.
 
 ## Mapping and timelines
-- Steps, active calories, and distance use Health Connect grouped aggregate queries with one-hour duration buckets. Daily summaries are still produced by the Health Data Engine.
+- Active calories and distance use Health Connect grouped aggregate queries with one-hour duration buckets. Steps are read as raw StepsRecord intervals (with page-token pagination) and allocated to local-hour buckets. A record spanning multiple hours is proportionally split by interval duration because Health Connect does not expose individual step timestamps inside that record. Daily summaries are still produced independently by the Health Data Engine from the original step records.
 - Health Connect may omit empty aggregate buckets. The UI renders 24 hour positions and displays an em dash where the provider supplied no observation; it does not synthesize a zero.
 - Heart-rate point samples are assigned to their local wall-clock hour and averaged within that hour.
 - Sleep stage/session intervals are clipped to the requested range and split at local hour boundaries. Sessions without stage detail fall back to the session interval and should be treated as an estimate.
@@ -22,3 +22,10 @@
 - Missing values remain absent; no synthetic readings are generated.
 - Availability depends on Android/Health Connect version, installed data providers, device capabilities, and granted permissions.
 - Sleep and heart-rate semantics must be validated against real source apps and devices.
+
+
+## Step timeline semantics
+- Hourly steps no longer use aggregateGroupByDuration; they are built from paginated StepsRecord reads.
+- Each raw record contributes its original count and interval to the Health Data Engine. The timeline allocator splits a record across every local-hour interval it overlaps, preserving the record total.
+- Proportional splitting is an approximation for records spanning an hour boundary; it must not be interpreted as exact minute-level activity.
+- Unit tests cover single-hour records, cross-hour splitting, point records, and total preservation.
