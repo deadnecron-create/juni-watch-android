@@ -41,6 +41,7 @@ class HealthConnectDataSource(
         val canReadDistance = HealthPermission.getReadPermission(DistanceRecord::class) in grantedPermissions
 
         val metrics = buildSet {
+            if (canReadSteps) add(StepsRecord.COUNT_TOTAL)
             if (canReadCalories) add(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)
             if (canReadDistance) add(DistanceRecord.DISTANCE_TOTAL)
         }
@@ -55,6 +56,12 @@ class HealthConnectDataSource(
             groups.forEach { group ->
                 val date = group.startTime.atZone(zoneId).toLocalDate().toString()
                 val target = hour(date, group.startTime)
+                group.result[StepsRecord.COUNT_TOTAL]?.let { value ->
+                    target.steps = value.toDouble()
+                    raw += RawHealthSample("health-connect:steps-hour:${group.startTime.toEpochMilli()}",
+                        HealthMetric.STEPS, value.toDouble(), "count", group.startTime.toEpochMilli(),
+                        group.endTime.toEpochMilli(), HealthDataSource.HEALTH_CONNECT)
+                }
                 group.result[DistanceRecord.DISTANCE_TOTAL]?.let { value ->
                     target.distanceMeters = value.inMeters
                     raw += RawHealthSample("health-connect:distance-hour:${group.startTime.toEpochMilli()}",
@@ -67,47 +74,6 @@ class HealthConnectDataSource(
                         HealthMetric.ACTIVE_ENERGY, value.inKilocalories, "kcal", group.startTime.toEpochMilli(),
                         group.endTime.toEpochMilli(), HealthDataSource.HEALTH_CONNECT)
                 }
-            }
-        }
-
-        if (canReadSteps) {
-            val stepIntervals = mutableListOf<StepRecordInterval>()
-            var pageToken: String? = null
-            do {
-                val response = client.readRecords(
-                    ReadRecordsRequest(
-                        StepsRecord::class,
-                        timeRangeFilter = historyRange,
-                        pageSize = 1000,
-                        pageToken = pageToken
-                    )
-                )
-                response.records.forEach { record ->
-                    val start = maxOf(record.startTime, startInstant)
-                    val end = minOf(record.endTime, endInstant)
-                    if (end.isAfter(start) && record.count > 0L) {
-                        raw += RawHealthSample(
-                            "health-connect:steps:${record.metadata.id}",
-                            HealthMetric.STEPS,
-                            record.count.toDouble(),
-                            "count",
-                            start.toEpochMilli(),
-                            end.toEpochMilli(),
-                            HealthDataSource.HEALTH_CONNECT
-                        )
-                        stepIntervals += StepRecordInterval(
-                            record.metadata.id, record.count.toDouble(), start.toEpochMilli(), end.toEpochMilli()
-                        )
-                    }
-                }
-                pageToken = response.pageToken
-            } while (pageToken != null)
-
-            StepHourlyAllocator.allocateRecords(stepIntervals, zoneId).forEach { allocation ->
-                val bucketStart = Instant.ofEpochMilli(allocation.hourStartMillis)
-                val date = bucketStart.atZone(zoneId).toLocalDate().toString()
-                val target = hour(date, bucketStart)
-                target.steps = allocation.steps
             }
         }
 
