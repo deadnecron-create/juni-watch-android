@@ -7,14 +7,16 @@
 - No write, background-read, or history permissions.
 - No network transmission and no writes to Health Connect.
 
-## Mapping
-- Steps, active calories, and distance use per-day Health Connect aggregate queries. This delegates supported activity deduplication to Health Connect.
-- Sleep duration uses explicit sleeping/light/deep/REM stage intervals when provided; sessions without stage detail fall back to the session interval and should be treated as an estimate.
-- Heart rate is read as individual point samples and normalized to bpm.
-- All samples are tagged HEALTH_CONNECT and passed through HealthDataProcessor.
+## Mapping and timelines
+- Steps, active calories, and distance use Health Connect grouped aggregate queries with one-hour duration buckets. Daily summaries are still produced by the Health Data Engine.
+- Health Connect may omit empty aggregate buckets. The UI renders 24 hour positions and displays an em dash where the provider supplied no observation; it does not synthesize a zero.
+- Heart-rate point samples are assigned to their local wall-clock hour and averaged within that hour.
+- Sleep stage/session intervals are clipped to the requested range and split at local hour boundaries. Sessions without stage detail fall back to the session interval and should be treated as an estimate.
+- Hour buckets are provider observations, not clinical interpretations. The five timelines are shown separately; the UI only exposes the requested contextual associations (steps with calories, distance and heart rate; sleep with heart rate).
+- Time grouping uses the device's local zone. Daylight-saving transitions can produce a local day with other than 24 physical one-hour intervals; the first UI presentation has 24 hour labels and should be revisited for zones with DST transitions.
 
-## Privacy and limitations
-- Permissions are checked before each read and may be revoked by the user.
+## Permissions and privacy
+- The permission button is shown while any requested permission is missing and permission state is refreshed on activity resume, so revocation in Health Connect is reflected when returning to the app.
 - Foreground reads only; background reads are out of scope.
 - The default historical window is limited to 30 days; history permission is not requested.
 - Missing values remain absent; no synthetic readings are generated.
