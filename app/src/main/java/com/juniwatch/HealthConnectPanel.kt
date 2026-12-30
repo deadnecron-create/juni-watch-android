@@ -1,20 +1,23 @@
 package com.juniwatch
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,15 +34,21 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.juniwatch.health.DailyHealthSummary
 import com.juniwatch.health.HealthConnectDataSource
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
 internal fun HealthConnectPanel() {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val sdkStatus = remember { HealthConnectClient.getSdkStatus(context) }
     val client = remember(sdkStatus) {
         if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) HealthConnectClient.getOrCreate(context) else null
@@ -57,23 +66,36 @@ internal fun HealthConnectPanel() {
     var summaries by remember { mutableStateOf<List<DailyHealthSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Доступ ещё не проверен.") }
+    var selectedDay by remember { mutableIntStateOf(-1) }
+
+    fun refreshPermissions() {
+        scope.launch {
+            if (client != null) {
+                try {
+                    grantedPermissions = client.permissionController.getGrantedPermissions()
+                    val count = grantedPermissions.intersect(requestedPermissions).size
+                    status = "Разрешено типов данных: $count из ${requestedPermissions.size}."
+                } catch (_: Exception) {
+                    grantedPermissions = emptySet()
+                    status = "Не удалось проверить разрешения Health Connect."
+                }
+            }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract()
-    ) { granted ->
-        grantedPermissions = granted
-        status = "Разрешено типов данных: " + granted.intersect(requestedPermissions).size + " из " + requestedPermissions.size + "."
+    ) {
+        refreshPermissions()
     }
 
-    LaunchedEffect(client) {
-        if (client != null) {
-            try {
-                grantedPermissions = client.permissionController.getGrantedPermissions()
-                status = "Разрешено типов данных: " + grantedPermissions.intersect(requestedPermissions).size + " из " + requestedPermissions.size + "."
-            } catch (_: Exception) {
-                status = "Не удалось проверить разрешения Health Connect."
-            }
+    LaunchedEffect(client) { refreshPermissions() }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, client) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshPermissions()
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Card(
@@ -82,24 +104,35 @@ internal fun HealthConnectPanel() {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Health Connect", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            when (sdkStatus) {
-                HealthConnectClient.SDK_AVAILABLE -> {
-                    Text("Чтение за последние 7 дней. Только чтение, без фонового доступа и без отправки на сервер.")
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(
-                        onClick = {
-                            try {
-                                status = "Открываю окно разрешений Health Connect…"
-                                permissionLauncher.launch(requestedPermissions)
-                            } catch (error: Exception) {
-                                status = "Не удалось открыть разрешения: " +
-                                    (error.message ?: error.javaClass.simpleName)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Настроить доступ")
+            if (selectedDay >= 0 && selectedDay < summaries.size) {
+                val summary = summaries[selectedDay]
+                OutlinedButton(onClick = { selectedDay = -1 }) { Text("← Все дни") }
+                Text(summary.date, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Подробности дня", style = MaterialTheme.typography.titleMedium)
+                Text("Почасовые шкалы появятся после получения часовых агрегатов Health Connect. Дневные суммы нельзя достоверно распределить по часам.")
+                MetricLine("Шаги", summary.steps.toLong().toString())
+                MetricLine("Расстояние", formatValue(summary.distanceMeters, "м"))
+                MetricLine("Ккал", formatValue(summary.activeEnergyKcal, "ккал"))
+                MetricLine("Пульс", summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "Нет данных")
+                MetricLine("Сон", formatValue(summary.sleepMinutes, "мин"))
+                Text("Связанные показатели: шаги — калории, расстояние и пульс; сон — пульс.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("Health Connect", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text("Чтение за последние 7 дней. Только чтение, без фонового доступа и без отправки на сервер.")
+                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
+                    if (!grantedPermissions.containsAll(requestedPermissions)) {
+                        Button(
+                            onClick = {
+                                try {
+                                    permissionLauncher.launch(requestedPermissions)
+                                } catch (error: Exception) {
+                                    status = "Не удалось открыть разрешения: " + (error.message ?: error.javaClass.simpleName)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Настроить доступ") }
                     }
                     Button(
                         onClick = {
@@ -113,11 +146,11 @@ internal fun HealthConnectPanel() {
                                     } else {
                                         val report = HealthConnectDataSource(client).readRecent(7, current)
                                         summaries = report.dailySummaries
-                                        status = "Образцов: " + report.samples.size +
-                                            "; отклонено: " + report.rejected.size +
-                                            "; перекрытий обработано: " + report.overlapResolvedSegmentCount + "."
+                                        selectedDay = -1
+                                        status = "Образцов: ${report.samples.size}; отклонено: ${report.rejected.size}; перекрытий обработано: ${report.overlapResolvedSegmentCount}."
                                     }
                                 } catch (_: SecurityException) {
+                                    grantedPermissions = emptySet()
                                     status = "Доступ отозван или не выдан. Проверь разрешения Health Connect."
                                 } catch (error: Exception) {
                                     status = "Ошибка чтения Health Connect: " + (error.message ?: error.javaClass.simpleName)
@@ -128,35 +161,61 @@ internal fun HealthConnectPanel() {
                         },
                         enabled = !loading,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (loading) CircularProgressIndicator() else Text("Считать данные за 7 дней")
+                    ) { Text(if (loading) "Читаю…" else "Считать данные за 7 дней") }
+                    if (summaries.isNotEmpty()) {
+                        Text("Дни", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            summaries.forEachIndexed { index, summary ->
+                                DayCard(summary, onClick = { selectedDay = index })
+                            }
+                        }
+                        Text("Листай дни по горизонтали и нажми на карточку для подробностей.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                } else if (sdkStatus == HealthConnectClient.SDK_UNAVAILABLE) {
+                    Text("Health Connect недоступен. Проверь версию Android и установку Health Connect.")
+                } else {
+                    Text("Health Connect установлен, но требует обновления.")
                 }
-                HealthConnectClient.SDK_UNAVAILABLE -> Text("Health Connect недоступен. Проверь версию Android и установку Health Connect.")
-                else -> Text("Health Connect установлен, но требует обновления.")
             }
-            summaries.forEach { DailySummaryCard(it) }
         }
     }
 }
 
 @Composable
-private fun DailySummaryCard(summary: DailyHealthSummary) {
+private fun DayCard(summary: DailyHealthSummary, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(0.78f),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(summary.date, fontWeight = FontWeight.SemiBold)
-            Text("Шаги: " + summary.steps.toLong())
-            Text("Активная энергия: " + String.format(Locale.getDefault(), "%.0f", summary.activeEnergyKcal) + " ккал")
-            Text("Расстояние: " + String.format(Locale.getDefault(), "%.0f", summary.distanceMeters) + " м")
-            Text("Сон: " + String.format(Locale.getDefault(), "%.0f", summary.sleepMinutes) + " мин")
-            val heartRate = summary.averageHeartRateBpm?.let {
-                String.format(Locale.getDefault(), "%.0f", it) + " уд/мин"
-            } ?: "нет данных"
-            Text("Средний пульс: " + heartRate)
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(formatDate(summary.date), fontWeight = FontWeight.SemiBold)
+            Text("Шаги · ${summary.steps.toLong()}")
+            Text("Расстояние · ${formatValue(summary.distanceMeters, "м")}")
+            Text("Калории · ${formatValue(summary.activeEnergyKcal, "ккал")}")
+            Text("Сон · ${formatValue(summary.sleepMinutes, "мин")}")
+            Text("Пульс · " + (summary.averageHeartRateBpm?.let { formatValue(it, "уд/мин") } ?: "нет данных"))
+            Text("Открыть день →", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
+
+@Composable
+private fun MetricLine(title: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontWeight = FontWeight.Medium)
+    }
+}
+
+private fun formatValue(value: Double, unit: String): String =
+    String.format(Locale.getDefault(), "%.0f %s", value, unit)
+
+private fun formatDate(value: String): String = try {
+    LocalDate.parse(value).format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+} catch (_: Exception) { value }
