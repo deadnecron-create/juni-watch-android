@@ -219,15 +219,7 @@ private fun OverviewScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Column(modifier = Modifier.padding(top = 24.dp)) {
-                Text("Juni Watch", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Твой день. Твой контекст. Под твоим контролем.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-            }
+            JuniBrandHeader(modifier = Modifier.padding(top = 16.dp))
         }
         item {
             StatusCard(
