@@ -87,7 +87,27 @@ internal fun HealthConnectPanel() {
                 HealthConnectClient.SDK_AVAILABLE -> {
                     Text("Чтение за последние 7 дней. Только чтение, без фонового доступа и без отправки на сервер.")
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { permissionLauncher.launch(requestedPermissions) }, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val current = client!!.permissionController.getGrantedPermissions()
+                                    grantedPermissions = current
+                                    val missing = requestedPermissions - current
+                                    if (missing.isEmpty()) {
+                                        status = "Все запрошенные разрешения уже выданы."
+                                    } else {
+                                        status = "Открываю окно разрешений Health Connect…"
+                                        permissionLauncher.launch(missing)
+                                    }
+                                } catch (error: Exception) {
+                                    status = "Не удалось открыть разрешения: " +
+                                        (error.message ?: error.javaClass.simpleName)
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text("Настроить доступ")
                     }
                     Button(
