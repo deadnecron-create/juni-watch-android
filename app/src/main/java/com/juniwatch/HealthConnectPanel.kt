@@ -1,6 +1,8 @@
 package com.juniwatch
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +51,7 @@ import com.juniwatch.health.DailyHealthSummary
 import com.juniwatch.health.DailyHealthTimeline
 import com.juniwatch.health.HourlyHealthBucket
 import com.juniwatch.health.HealthConnectDataSource
+import com.juniwatch.health.RawHealthDataExporter
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -109,6 +112,32 @@ internal fun HealthConnectPanel() {
         }
     }
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                loading = true
+                try {
+                    val activeClient = client ?: error("Health Connect недоступен.")
+                    val current = activeClient.permissionController.getGrantedPermissions()
+                    grantedPermissions = current
+                    val json = RawHealthDataExporter(activeClient).exportJson(7, current)
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Не удалось открыть файл для записи.")
+                    status = "Диагностический экспорт за 7 дней сохранён."
+                } catch (_: SecurityException) {
+                    status = "Нет разрешения на чтение части данных. Проверь доступ Health Connect."
+                } catch (error: Exception) {
+                    status = "Ошибка экспорта: " + (error.message ?: error.javaClass.simpleName)
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
+
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, client) {
         refreshPermissions()
         val observer = LifecycleEventObserver { _, event ->
@@ -161,6 +190,13 @@ internal fun HealthConnectPanel() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (sdkStatus == HealthConnectClient.SDK_AVAILABLE) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("juni-watch-raw-health-7d.json") },
+                        enabled = !loading && grantedPermissions.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (loading) "Готовлю экспорт…" else "Экспортировать все сырые данные за 7 дней")
+                    }
                     if (summaries.isNotEmpty()) {
                         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                             val dayCardWidth = maxWidth * 0.78f
