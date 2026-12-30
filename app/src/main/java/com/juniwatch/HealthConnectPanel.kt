@@ -223,7 +223,7 @@ private fun HourlyMetricTimeline(
     val amounts = (0..23).map { hour -> values[hour]?.let(value) }
     val observedMax = amounts.filterNotNull().maxOrNull() ?: 0.0
     val axisMax = if (observedMax <= 0.0) 10.0 else kotlin.math.ceil(observedMax / 10.0) * 10.0
-    val chartHeight = 116.dp
+    val chartHeight = 58.dp
 
     Text(title, fontWeight = FontWeight.SemiBold)
     Row(
@@ -255,7 +255,8 @@ private fun HourlyMetricTimeline(
                 modifier = Modifier
                     .weight(1f)
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, _, zoomChange, _ ->
+                        detectTransformGestures(panZoomLock = false) { _, _, zoomChange, _ ->
+                            // Pinch distance controls horizontal chart zoom regardless of gesture direction.
                             zoom = (zoom * zoomChange).coerceIn(1f, 4f)
                         }
                     }
